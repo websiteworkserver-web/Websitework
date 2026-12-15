@@ -42,6 +42,10 @@ async function go() {
 
 <template>
   <AuthShell title="Chat with us" subtitle="Send us a message — we usually reply within minutes.">
+    <template #top>
+      <ClientOnly><InstallBar /></ClientOnly>
+    </template>
+
     <div class="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm font-medium">
       <button
         v-for="t in tabs"
