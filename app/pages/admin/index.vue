@@ -1,0 +1,117 @@
+<script setup lang="ts">
+// The admin inbox: everyone who wrote on the left, the open conversation on the right.
+import type { Conversation } from '#shared/types/chat'
+
+definePageMeta({ middleware: 'admin' })
+
+const { clear } = useUserSession()
+const conversations = ref<Conversation[]>([])
+const selectedId = ref<number | null>(null)
+const search = ref('')
+
+const selected = computed(() => conversations.value.find(c => c.userId === selectedId.value) ?? null)
+const threadUrl = computed(() => selectedId.value ? `/api/admin/conversations/${selectedId.value}/messages` : null)
+const shown = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  return q ? conversations.value.filter(c => c.name.toLowerCase().includes(q)) : conversations.value
+})
+const totalUnread = computed(() => conversations.value.reduce((n, c) => n + c.unread, 0))
+
+async function loadInbox() {
+  try {
+    conversations.value = await $fetch<Conversation[]>('/api/admin/conversations')
+  } catch {
+    // try again on the next tick
+  }
+}
+
+function open(id: number) {
+  selectedId.value = id
+  const c = conversations.value.find(c => c.userId === id)
+  if (c) c.unread = 0
+}
+
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  loadInbox()
+  timer = setInterval(loadInbox, 3000)
+})
+onBeforeUnmount(() => clearInterval(timer))
+
+useHead(() => ({ title: totalUnread.value ? `(${totalUnread.value}) Admin inbox` : 'Admin inbox' }))
+
+async function logout() {
+  await $fetch('/api/auth/logout', { method: 'POST' })
+  await clear()
+  await navigateTo('/admin/login')
+}
+</script>
+
+<template>
+  <div class="flex h-dvh flex-col">
+    <header class="flex items-center gap-3 bg-blue-600 px-4 py-3 text-white">
+      <span class="text-lg font-semibold">Admin inbox</span>
+      <span v-if="totalUnread" class="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-blue-700">{{ totalUnread }} new</span>
+      <button class="ml-auto rounded-lg px-3 py-1.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">Log out</button>
+    </header>
+
+    <div class="flex min-h-0 flex-1">
+      <!-- Conversation list (hidden on phones while a chat is open) -->
+      <aside
+        class="w-full flex-col border-r border-slate-200 bg-white md:flex md:w-80"
+        :class="selectedId ? 'hidden' : 'flex'"
+      >
+        <div class="border-b border-slate-100 p-3">
+          <input
+            v-model="search"
+            placeholder="Search people…"
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm outline-none focus:border-blue-400 focus:bg-white"
+          >
+        </div>
+        <div class="flex-1 overflow-y-auto">
+          <p v-if="!conversations.length" class="p-6 text-center text-sm text-slate-400">
+            No messages yet. When someone writes, they'll show up here.
+          </p>
+          <button
+            v-for="c in shown"
+            :key="c.userId"
+            class="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-slate-50"
+            :class="c.userId === selectedId ? 'bg-blue-50 hover:bg-blue-50' : ''"
+            @click="open(c.userId)"
+          >
+            <Avatar :name="c.name" :tone="c.guest ? 'slate' : 'blue'" />
+            <div class="min-w-0 flex-1">
+              <div class="flex items-baseline gap-2">
+                <span class="truncate font-medium" :class="c.unread ? 'text-slate-900' : 'text-slate-700'">{{ c.name }}</span>
+                <span v-if="c.guest" class="shrink-0 rounded bg-slate-100 px-1.5 text-[10px] font-medium uppercase text-slate-500">guest</span>
+                <span class="ml-auto shrink-0 text-xs text-slate-400">{{ formatShort(c.lastAt) }}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="truncate text-sm" :class="c.unread ? 'font-medium text-slate-800' : 'text-slate-500'">{{ c.lastText }}</span>
+                <span v-if="c.unread" class="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 px-1.5 text-[11px] font-semibold text-white">{{ c.unread }}</span>
+              </div>
+            </div>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Open conversation -->
+      <section class="min-w-0 flex-1 flex-col bg-white md:flex" :class="selectedId ? 'flex' : 'hidden'">
+        <template v-if="selected">
+          <div class="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+            <button class="-ml-1 rounded-lg px-2 py-1 text-blue-600 md:hidden" aria-label="Back" @click="selectedId = null">←</button>
+            <Avatar :name="selected.name" :tone="selected.guest ? 'slate' : 'blue'" />
+            <div>
+              <p class="font-semibold leading-tight">{{ selected.name }}</p>
+              <p class="text-xs text-slate-500">{{ selected.guest ? 'Guest' : 'Registered user' }}</p>
+            </div>
+          </div>
+          <ChatThread :url="threadUrl" me="admin" />
+        </template>
+        <div v-else class="flex flex-1 items-center justify-center bg-slate-50 text-sm text-slate-400">
+          Pick a conversation on the left.
+        </div>
+      </section>
+    </div>
+  </div>
+</template>

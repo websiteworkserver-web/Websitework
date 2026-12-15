@@ -1,0 +1,67 @@
+import { randomUUID } from 'node:crypto'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { H3Event } from 'h3'
+import type { ChatMessage } from '#shared/types/chat'
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // 5 MB
+const IMAGE_TYPES: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp'
+}
+
+interface MessageRow {
+  id: number
+  sender: 'user' | 'admin'
+  body: string
+  image: string | null
+  created_at: number
+}
+
+function toChatMessage(row: MessageRow): ChatMessage {
+  return {
+    id: row.id,
+    sender: row.sender,
+    text: row.body,
+    image: row.image ? `/api/uploads/${row.image}` : null,
+    createdAt: row.created_at
+  }
+}
+
+// Messages in one conversation. `after` lets the page ask only for new ones.
+export function listMessages(userId: number, after = 0): ChatMessage[] {
+  const rows = useDb()
+    .prepare('SELECT id, sender, body, image, created_at FROM messages WHERE user_id = ? AND id > ? ORDER BY id')
+    .all(userId, after) as unknown as MessageRow[]
+  return rows.map(toChatMessage)
+}
+
+// Marks messages written by `from` as opened by the other side.
+export function markSeen(userId: number, from: 'user' | 'admin') {
+  useDb().prepare('UPDATE messages SET seen = 1 WHERE user_id = ? AND sender = ? AND seen = 0').run(userId, from)
+}
+
+// Reads the form a page sends (text and/or one picture), saves it, and returns the new message.
+export async function saveMessageFromForm(event: H3Event, userId: number, sender: 'user' | 'admin') {
+  const parts = (await readMultipartFormData(event)) ?? []
+  const text = (parts.find(p => p.name === 'text')?.data.toString('utf8') ?? '').trim().slice(0, 4000)
+  const file = parts.find(p => p.name === 'image' && p.data.length > 0)
+
+  let imageName: string | null = null
+  if (file) {
+    const ext = IMAGE_TYPES[file.type ?? '']
+    if (!ext) throw createError({ statusCode: 400, statusMessage: 'Please send a JPG, PNG, GIF or WebP picture' })
+    if (file.data.length > MAX_IMAGE_BYTES) throw createError({ statusCode: 400, statusMessage: 'Pictures must be under 5 MB' })
+    imageName = `${randomUUID()}.${ext}`
+    await writeFile(join(uploadsDir, imageName), file.data)
+  }
+
+  if (!text && !imageName) throw createError({ statusCode: 400, statusMessage: 'Message is empty' })
+
+  const row = useDb()
+    .prepare('INSERT INTO messages (user_id, sender, body, image, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id, sender, body, image, created_at')
+    .get(userId, sender, text, imageName, Date.now()) as unknown as MessageRow
+  return toChatMessage(row)
+}

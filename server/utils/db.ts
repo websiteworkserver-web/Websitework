@@ -1,0 +1,45 @@
+// The database. SQLite keeps everything in one file: .data/chat.db
+// node:sqlite is built into Node.js, so there is nothing extra to install.
+import { DatabaseSync } from 'node:sqlite'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+export const dataDir = join(process.cwd(), '.data')
+export const uploadsDir = join(dataDir, 'uploads')
+
+let db: DatabaseSync | undefined
+
+export function useDb() {
+  if (db) return db
+
+  mkdirSync(uploadsDir, { recursive: true })
+  db = new DatabaseSync(join(dataDir, 'chat.db'))
+
+  // Two tables: people who chat, and their messages.
+  // Every user has exactly one conversation: with the admin.
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+
+    CREATE TABLE IF NOT EXISTS users (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      name          TEXT    NOT NULL,
+      username      TEXT    UNIQUE,          -- empty for guests
+      password_hash TEXT,                    -- empty for guests
+      is_guest      INTEGER NOT NULL DEFAULT 0,
+      created_at    INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS messages (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER NOT NULL REFERENCES users(id),
+      sender     TEXT    NOT NULL CHECK (sender IN ('user', 'admin')),
+      body       TEXT    NOT NULL DEFAULT '',
+      image      TEXT,                       -- file name in .data/uploads
+      seen       INTEGER NOT NULL DEFAULT 0, -- 1 once the other side has opened it
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS messages_by_user ON messages (user_id, id);
+  `)
+  return db
+}
