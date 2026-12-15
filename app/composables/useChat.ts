@@ -16,11 +16,16 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     if (fresh.length) messages.value = [...messages.value, ...fresh]
   }
 
+  // Answers that arrive after the admin has switched to another person are thrown away,
+  // so one person's messages can never show up in someone else's chat.
+  const stillOpen = (u: string) => toValue(url) === u
+
   async function poll() {
     const u = toValue(url)
     if (!u) return
     try {
-      add(await $fetch<ChatMessage[]>(u, { query: { after: lastId() } }))
+      const list = await $fetch<ChatMessage[]>(u, { query: { after: lastId() } })
+      if (stillOpen(u)) add(list)
     } catch (err) {
       const status = (err as { status?: number }).status
       if (status === 401 || status === 403) {
@@ -39,7 +44,8 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     const form = new FormData()
     form.append('text', text)
     if (image) form.append('image', image)
-    add([await $fetch<ChatMessage>(u, { method: 'POST', body: form })])
+    const sent = await $fetch<ChatMessage>(u, { method: 'POST', body: form })
+    if (stillOpen(u)) add([sent])
   }
 
   // Start again whenever the conversation changes (admin clicking another person).
@@ -49,6 +55,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     if (!u) return
     loading.value = true
     await poll()
+    if (!stillOpen(u)) return // switched again while loading; the newer switch takes over
     loading.value = false
     timer = setInterval(poll, 2000)
   }, { immediate: true })
