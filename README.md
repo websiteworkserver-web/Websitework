@@ -2,8 +2,8 @@
 
 A simple chat website. Visitors message the admin, and the admin answers everyone from one inbox. They can send text and pictures.
 
-- **Visitors** can continue as a guest (typing a name is optional), sign up, or log in.
-- **Admin** logs in at `/admin/login` and sees every conversation, with unread counts.
+- **Visitors** sign up or log in, then chat with the admin.
+- **Admin** opens `/admin` (not linked anywhere on the site, so bookmark it), logs in, and sees every conversation with unread counts.
 
 Built with **Nuxt 4** (Vue) and **Tailwind CSS 4**. One project holds both halves:
 
@@ -22,7 +22,7 @@ npm run dev
 ```
 
 - Visitors: http://localhost:3000
-- Admin: http://localhost:3000/admin/login
+- Admin: http://localhost:3000/admin (login: the username and password in your `.env`)
 
 ## How the server works
 
@@ -35,7 +35,6 @@ npm run dev
 
 | Address                                      | Who     | What it does                |
 | -------------------------------------------- | ------- | --------------------------- |
-| `POST /api/auth/guest`                       | anyone  | Start chatting as a guest   |
 | `POST /api/auth/register`                    | anyone  | Create an account           |
 | `POST /api/auth/login`                       | anyone  | Log in as a visitor         |
 | `POST /api/auth/admin`                       | admin   | Log in as admin             |
