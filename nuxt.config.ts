@@ -20,14 +20,14 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      title: 'Live Chat',
+      title: 'Kylie Chat',
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
         // Installable app: colour of the app's title bar, and its name on iPhone home screens.
         { name: 'theme-color', content: '#2563eb' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'mobile-web-app-capable', content: 'yes' },
-        { name: 'apple-mobile-web-app-title', content: 'Live Chat' }
+        { name: 'apple-mobile-web-app-title', content: 'Kylie Chat' }
       ],
       link: [
         { rel: 'manifest', href: '/manifest.webmanifest' },

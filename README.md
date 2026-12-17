@@ -1,4 +1,4 @@
-# Websitework — Live Chat
+# Websitework — Kylie Chat
 
 A simple chat website. Visitors message the admin, and the admin answers everyone from one inbox. They can send text and pictures.
 

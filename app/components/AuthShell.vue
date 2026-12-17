@@ -16,7 +16,7 @@ defineProps<{ title: string, subtitle?: string }>()
               <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
             </svg>
           </div>
-          <span class="text-xl font-semibold tracking-tight">Live Chat</span>
+          <span class="text-xl font-semibold tracking-tight">Kylie Chat</span>
         </div>
 
         <div class="rounded-2xl bg-white p-6 shadow-xl shadow-blue-900/20 sm:p-8">

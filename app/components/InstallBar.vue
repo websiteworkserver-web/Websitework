@@ -10,7 +10,7 @@ async function onClick() {
   if (!shown) showSteps.value = true
 }
 
-const done = 'Live Chat now opens from its own icon, like any app.'
+const done = 'Kylie Chat now opens from its own icon, like any app.'
 const steps = computed(() => {
   switch (browser.value) {
     case 'ios':
@@ -81,7 +81,7 @@ const steps = computed(() => {
         <div class="flex items-center gap-3">
           <img src="/icon-192.png" alt="" class="h-12 w-12 rounded-xl">
           <div>
-            <h2 id="install-title" class="font-semibold text-slate-900">Install Live Chat</h2>
+            <h2 id="install-title" class="font-semibold text-slate-900">Install Kylie Chat</h2>
             <p class="text-sm text-slate-500">Free, and it takes a few seconds.</p>
           </div>
         </div>
