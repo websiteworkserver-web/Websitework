@@ -79,11 +79,10 @@ async function logout() {
             :class="c.userId === selectedId ? 'bg-blue-50 hover:bg-blue-50' : ''"
             @click="open(c.userId)"
           >
-            <Avatar :name="c.name" :tone="c.guest ? 'slate' : 'blue'" />
+            <Avatar :name="c.name" />
             <div class="min-w-0 flex-1">
               <div class="flex items-baseline gap-2">
                 <span class="truncate font-medium" :class="c.unread ? 'text-slate-900' : 'text-slate-700'">{{ c.name }}</span>
-                <span v-if="c.guest" class="shrink-0 rounded bg-slate-100 px-1.5 text-[10px] font-medium uppercase text-slate-500">guest</span>
                 <span class="ml-auto shrink-0 text-xs text-slate-400">{{ formatShort(c.lastAt) }}</span>
               </div>
               <div class="flex items-center gap-2">
@@ -100,10 +99,10 @@ async function logout() {
         <template v-if="selected">
           <div class="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
             <button class="-ml-1 rounded-lg px-2 py-1 text-blue-600 md:hidden" aria-label="Back" @click="selectedId = null">←</button>
-            <Avatar :name="selected.name" :tone="selected.guest ? 'slate' : 'blue'" />
+            <Avatar :name="selected.name" />
             <div>
               <p class="font-semibold leading-tight">{{ selected.name }}</p>
-              <p class="text-xs text-slate-500">{{ selected.guest ? 'Guest' : 'Registered user' }}</p>
+              <p class="text-xs text-slate-500">Registered user</p>
             </div>
           </div>
           <ChatThread :url="threadUrl" me="admin" />

@@ -20,6 +20,6 @@ export default defineEventHandler(async (event) => {
     .prepare('INSERT INTO users (name, username, password_hash, is_guest, created_at) VALUES (?, ?, ?, 0, ?) RETURNING id')
     .get(name, username, await hashPassword(password), Date.now()) as { id: number }
 
-  await setUserSession(event, { user: { id, name, role: 'user', guest: false } })
+  await setUserSession(event, { user: { id, name, role: 'user' } })
   return { ok: true }
 })

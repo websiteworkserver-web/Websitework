@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 
-// Stops the request unless a signed-in user (or guest) sent it.
+// Stops the request unless a signed-in visitor sent it.
 export async function requireChatUser(event: H3Event) {
   const { user } = await requireUserSession(event)
   if (user.role !== 'user') {

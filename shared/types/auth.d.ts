@@ -4,7 +4,6 @@ declare module '#auth-utils' {
     id: number // 0 for the admin
     name: string
     role: 'user' | 'admin'
-    guest: boolean
   }
 }
 

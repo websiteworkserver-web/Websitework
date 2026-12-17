@@ -21,10 +21,10 @@ async function logout() {
         </div>
         <div class="min-w-0 flex-1">
           <p class="font-semibold leading-tight">Admin</p>
-          <p class="truncate text-xs text-blue-100">Chatting as {{ user?.name }}{{ user?.guest ? ' (guest)' : '' }}</p>
+          <p class="truncate text-xs text-blue-100">Chatting as {{ user?.name }}</p>
         </div>
         <button class="rounded-lg px-3 py-1.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">
-          {{ user?.guest ? 'Leave' : 'Log out' }}
+          Log out
         </button>
       </header>
 

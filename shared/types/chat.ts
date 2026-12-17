@@ -9,7 +9,6 @@ export interface ChatMessage {
 export interface Conversation {
   userId: number
   name: string
-  guest: boolean
   lastText: string
   lastAt: number
   unread: number // messages from this user the admin has not opened yet
