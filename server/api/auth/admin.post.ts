@@ -13,11 +13,17 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: 'Set NUXT_ADMIN_PASSWORD in .env first' })
   }
 
+  const limits = loginLimits(event, 'admin')
+  checkLoginLimit(limits)
+
   const body = await readBody<{ username?: string, password?: string }>(event)
   if (!same(body?.username ?? '', adminUsername) || !same(body?.password ?? '', adminPassword)) {
+    recordLoginFailure(limits)
     throw createError({ statusCode: 401, statusMessage: 'Wrong admin username or password' })
   }
 
-  await setUserSession(event, { user: { id: 0, name: 'Admin', role: 'admin', guest: false } })
+  clearLoginFailures(limits)
+
+  await setUserSession(event, { user: { id: 0, name: 'Admin', role: 'admin' } })
   return { ok: true }
 })
