@@ -85,6 +85,9 @@ async function go() {
       >
         {{ busy ? 'Please wait…' : tab === 'login' ? 'Log in' : 'Create account' }}
       </button>
+      <NuxtLink v-if="tab === 'login'" to="/forgot" class="block text-center text-sm text-blue-700 hover:underline">
+        Forgot password?
+      </NuxtLink>
     </form>
   </AuthShell>
 </template>

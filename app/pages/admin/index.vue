@@ -56,6 +56,7 @@ async function logout() {
       <button class="ml-auto rounded-lg px-3 py-1.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">Log out</button>
     </header>
     <NotifyBar />
+    <ResetRequests />
 
     <div class="flex min-h-0 flex-1">
       <!-- Conversation list (hidden on phones while a chat is open) -->

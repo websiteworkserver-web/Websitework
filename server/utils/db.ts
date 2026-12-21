@@ -55,5 +55,14 @@ export function useDb() {
 
     CREATE INDEX IF NOT EXISTS messages_by_user ON messages (user_id, id);
   `)
+  // Columns added later: older databases don't have them yet.
+  addColumn(db, 'users', 'reset_asked_at', 'INTEGER') // when they said they forgot their password
+  addColumn(db, 'users', 'reset_code_hash', 'TEXT')
+  addColumn(db, 'users', 'reset_expires_at', 'INTEGER')
   return db
+}
+
+function addColumn(db: DatabaseSync, table: string, name: string, type: string) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[]
+  if (!columns.some(c => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`)
 }

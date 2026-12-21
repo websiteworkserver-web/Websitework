@@ -6,6 +6,13 @@ export interface ChatMessage {
   createdAt: number // milliseconds since 1970
 }
 
+// Someone who forgot their password
+export interface ResetRequest {
+  userId: number
+  name: string
+  username: string
+}
+
 export interface Conversation {
   userId: number
   name: string
