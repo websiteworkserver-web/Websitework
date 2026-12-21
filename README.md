@@ -31,7 +31,10 @@ npm run dev
 3. That file checks who is logged in, using the login cookie from `nuxt-auth-utils`.
 4. It reads or writes the database (`server/utils/db.ts`, SQLite, saved in `.data/chat.db`).
 5. Pictures are saved in `.data/uploads/` and served by `server/api/uploads/[file].get.ts`.
-6. Each chat page asks the server for new messages every 2 seconds. That's how replies appear without a reload.
+6. Pictures are shrunk in the browser before they are sent. The server erases pictures after 10 days (`server/utils/cleanup.ts`), except ones the admin marked **Keep**. Chat text is never erased unless `NUXT_MESSAGE_DAYS` is set.
+7. Notifications: a device that taps **Turn on** is saved in the database, and `server/utils/push.ts` sends to it. On iPhone the site must be added to the Home Screen first. They need `https` (or `localhost`).
+8. Forgot password: the visitor asks on `/forgot`, the admin gets a one-time code in the inbox and passes it on, and the visitor uses it to choose a new password.
+9. Each chat page asks the server for new messages every 2 seconds. That's how replies appear without a reload.
 
 | Address                                      | Who     | What it does                |
 | -------------------------------------------- | ------- | --------------------------- |
@@ -39,11 +42,17 @@ npm run dev
 | `POST /api/auth/login`                       | anyone  | Log in as a visitor         |
 | `POST /api/auth/admin`                       | admin   | Log in as admin             |
 | `POST /api/auth/logout`                      | anyone  | Log out                     |
+| `POST /api/auth/forgot`                      | anyone  | Ask the admin for a code    |
+| `POST /api/auth/reset`                       | anyone  | Set a new password by code  |
+| `POST /api/push/device`                      | both    | Turn on notifications       |
+| `GET  /api/admin/resets`                     | admin   | Who forgot their password   |
+| `POST /api/admin/resets/:id`                 | admin   | Make a one-time code        |
 | `GET  /api/messages`                         | visitor | Read my chat with the admin |
 | `POST /api/messages`                         | visitor | Send text and/or a picture  |
 | `GET  /api/admin/conversations`              | admin   | The inbox                   |
 | `GET  /api/admin/conversations/:id/messages` | admin   | Open one person's chat      |
 | `POST /api/admin/conversations/:id/messages` | admin   | Reply to that person        |
+| `POST /api/admin/messages/:id/keep`          | admin   | Keep a message, or stop     |
 
 ## Hosting it later
 
@@ -55,11 +64,13 @@ Messages and pictures are saved on the server's disk (`.data/`). So pick a host 
 Steps on any of them:
 
 1. Build command: `npm run build`
-2. Start command: `node .output/server/index.mjs`
+2. Start command: `npm start`
 3. Set these settings (environment variables):
    - `NUXT_ADMIN_USERNAME`: your admin username
    - `NUXT_ADMIN_PASSWORD`: a strong password
    - `NUXT_APP_SECRET`: a long random secret (`openssl rand -base64 32`)
-4. Make sure the `.data` folder is on the disk or volume that persists.
+   - `NUXT_PICTURE_DAYS` and `NUXT_MESSAGE_DAYS` (optional): days before erasing. Pictures: 10 if not set. Messages: never if not set. 0 means never
+   - `NUXT_DAILY_PICTURES` (optional): most pictures one visitor can send in 24 hours, no limit if not set
+4. Make sure the `.data` folder is on the disk or volume that persists. On Railway, set the volume's mount path to `/app/.data`.
 
 Needs Node.js 22.13 or newer (the database uses Node's built-in `node:sqlite`).
