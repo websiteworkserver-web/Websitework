@@ -39,6 +39,20 @@ export function useDb() {
       created_at INTEGER NOT NULL
     );
 
+    -- Phones and computers that get notifications (user 0 is the admin).
+    CREATE TABLE IF NOT EXISTS push_devices (
+      endpoint   TEXT    PRIMARY KEY,
+      user_id    INTEGER NOT NULL,
+      p256dh     TEXT    NOT NULL,
+      auth       TEXT    NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS settings (
+      name  TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS messages_by_user ON messages (user_id, id);
   `)
   return db

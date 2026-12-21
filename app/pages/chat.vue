@@ -5,6 +5,7 @@ definePageMeta({ middleware: 'visitor' })
 const { user, clear } = useUserSession()
 
 async function logout() {
+  await stopNotifications()
   await $fetch('/api/auth/logout', { method: 'POST' })
   await clear()
   await navigateTo('/')
@@ -28,6 +29,7 @@ async function logout() {
         </button>
       </header>
 
+      <NotifyBar />
       <ChatThread url="/api/messages" me="user" empty-text="Say hello 👋 — your message goes straight to the admin." />
     </div>
   </div>

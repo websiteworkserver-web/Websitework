@@ -41,6 +41,7 @@ onBeforeUnmount(() => clearInterval(timer))
 useHead(() => ({ title: totalUnread.value ? `(${totalUnread.value}) Admin inbox` : 'Admin inbox' }))
 
 async function logout() {
+  await stopNotifications()
   await $fetch('/api/auth/logout', { method: 'POST' })
   await clear()
   await navigateTo('/admin/login')
@@ -54,6 +55,7 @@ async function logout() {
       <span v-if="totalUnread" class="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-blue-700">{{ totalUnread }} new</span>
       <button class="ml-auto rounded-lg px-3 py-1.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">Log out</button>
     </header>
+    <NotifyBar />
 
     <div class="flex min-h-0 flex-1">
       <!-- Conversation list (hidden on phones while a chat is open) -->

@@ -5,5 +5,7 @@ export default defineEventHandler(async (event) => {
   if (!useDb().prepare('SELECT 1 FROM users WHERE id = ?').get(userId)) {
     throw createError({ statusCode: 404, statusMessage: 'No such conversation' })
   }
-  return saveMessageFromForm(event, userId, 'admin')
+  const message = await saveMessageFromForm(event, userId, 'admin')
+  notify(event, userId, { title: 'Kylie Chat', body: message.image ? 'You have a new picture' : 'You have a new message', url: '/chat' })
+  return message
 })
