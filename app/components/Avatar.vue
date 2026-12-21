@@ -1,15 +1,17 @@
 <script setup lang="ts">
-defineProps<{ name: string, tone?: 'blue' | 'slate', size?: 'sm' | 'md' }>()
+const props = defineProps<{ name: string }>()
+
+// Each person always gets the same colour, so the admin can tell people apart at a glance.
+const COLOURS = ['bg-blue-600', 'bg-teal-700', 'bg-violet-600', 'bg-rose-600', 'bg-amber-700', 'bg-cyan-700']
+const colour = computed(() => {
+  let n = 0
+  for (const letter of props.name) n = (n * 31 + letter.codePointAt(0)!) % 997
+  return COLOURS[n % COLOURS.length]
+})
 </script>
 
 <template>
-  <div
-    class="flex shrink-0 items-center justify-center rounded-full font-semibold"
-    :class="[
-      tone === 'slate' ? 'bg-slate-200 text-slate-600' : 'bg-blue-600 text-white',
-      size === 'sm' ? 'h-8 w-8 text-xs' : 'h-10 w-10 text-sm'
-    ]"
-  >
+  <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white" :class="colour">
     {{ initials(name) }}
   </div>
 </template>

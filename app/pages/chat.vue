@@ -23,25 +23,25 @@ async function logout() {
 </script>
 
 <template>
-  <div class="flex h-dvh justify-center sm:p-6">
-    <div class="flex w-full max-w-2xl flex-col overflow-hidden bg-white sm:rounded-2xl sm:shadow-xl sm:ring-1 sm:ring-slate-200">
-      <header class="flex items-center gap-3 bg-blue-600 px-4 py-3 text-white">
+  <div class="flex h-dvh justify-center bg-gradient-to-br from-blue-100 via-slate-100 to-sky-100 sm:p-6">
+    <div class="flex w-full max-w-2xl flex-col overflow-hidden bg-white sm:rounded-3xl sm:shadow-2xl sm:shadow-blue-950/15">
+      <header class="flex items-center gap-3 bg-blue-600 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
         <div class="relative">
-          <div class="flex h-10 w-10 items-center justify-center rounded-full bg-white/20 font-semibold">A</div>
+          <div class="flex h-11 w-11 items-center justify-center rounded-full bg-white/20 font-semibold">A</div>
           <span class="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-blue-600" />
         </div>
         <div class="min-w-0 flex-1">
           <p class="font-semibold leading-tight">Admin</p>
           <p class="truncate text-xs text-blue-100">Chatting as {{ user?.name }}</p>
         </div>
-        <button class="rounded-lg px-3 py-1.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">
+        <button class="rounded-full px-4 py-2.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">
           Log out
         </button>
       </header>
 
       <NotifyBar />
       <p v-if="notice" class="border-b border-slate-100 bg-white px-4 py-2 text-balance text-center text-xs text-slate-500">{{ notice }}</p>
-      <ChatThread url="/api/messages" me="user" empty-text="Say hello 👋 — your message goes straight to the admin." />
+      <ChatThread url="/api/messages" me="user" empty-title="Say hello" empty-text="Only you and the admin can see this chat." />
     </div>
   </div>
 </template>

@@ -2,6 +2,16 @@ export function formatTime(ms: number) {
   return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
+// "Today", "Yesterday", otherwise "Monday, December 3"
+export function formatDay(ms: number) {
+  const d = new Date(ms)
+  const day = new Date()
+  if (d.toDateString() === day.toDateString()) return 'Today'
+  day.setDate(day.getDate() - 1)
+  if (d.toDateString() === day.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
+}
+
 // "10:42 AM" today, "Mon" this week, otherwise "12/3"
 export function formatShort(ms: number) {
   const d = new Date(ms)
