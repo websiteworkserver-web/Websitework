@@ -36,6 +36,7 @@ export function useDb() {
       body       TEXT    NOT NULL DEFAULT '',
       image      TEXT,                       -- file name in .data/uploads
       seen       INTEGER NOT NULL DEFAULT 0, -- 1 once the other side has opened it
+      keep       INTEGER NOT NULL DEFAULT 0, -- 1 if the admin wants it never erased
       created_at INTEGER NOT NULL
     );
 
@@ -55,7 +56,9 @@ export function useDb() {
 
     CREATE INDEX IF NOT EXISTS messages_by_user ON messages (user_id, id);
   `)
+
   // Columns added later: older databases don't have them yet.
+  addColumn(db, 'messages', 'keep', 'INTEGER NOT NULL DEFAULT 0')
   addColumn(db, 'users', 'reset_asked_at', 'INTEGER') // when they said they forgot their password
   addColumn(db, 'users', 'reset_code_hash', 'TEXT')
   addColumn(db, 'users', 'reset_expires_at', 'INTEGER')

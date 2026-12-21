@@ -4,5 +4,5 @@ export default defineEventHandler(async (event) => {
   const userId = Number(getRouterParam(event, 'id'))
   const after = Number(getQuery(event).after) || 0
   markSeen(userId, 'user')
-  return listMessages(userId, after)
+  return listMessages(userId, after, true)
 })

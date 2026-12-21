@@ -43,9 +43,18 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     if (!u) return
     const form = new FormData()
     form.append('text', text)
-    if (image) form.append('image', image)
+    if (image) form.append('image', await shrinkImage(image))
     const sent = await $fetch<ChatMessage>(u, { method: 'POST', body: form })
     if (stillOpen(u)) add([sent])
+  }
+
+  // Admin only: a kept message is never erased.
+  async function toggleKeep(message: ChatMessage) {
+    const { kept } = await $fetch<{ kept: boolean }>(`/api/admin/messages/${message.id}/keep`, {
+      method: 'POST',
+      body: { kept: !message.kept }
+    })
+    messages.value = messages.value.map(m => m.id === message.id ? { ...m, kept } : m)
   }
 
   // Start again whenever the conversation changes (admin clicking another person).
@@ -54,6 +63,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     messages.value = []
     if (!u) return
     loading.value = true
+    if (import.meta.server) return // messages load in the browser, which has the login cookie
     await poll()
     if (!stillOpen(u)) return // switched again while loading; the newer switch takes over
     loading.value = false
@@ -62,5 +72,5 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
 
   onBeforeUnmount(() => clearInterval(timer))
 
-  return { messages, loading, send }
+  return { messages, loading, send, toggleKeep }
 }

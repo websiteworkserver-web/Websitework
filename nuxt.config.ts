@@ -15,7 +15,12 @@ export default defineNuxtConfig({
   // Server-only settings. Override them with NUXT_ADMIN_USERNAME / NUXT_ADMIN_PASSWORD in .env
   runtimeConfig: {
     adminUsername: 'admin',
-    adminPassword: ''
+    adminPassword: '',
+    // Old pictures are erased to save space; chat text is kept. 0 = never erase. Override with NUXT_PICTURE_DAYS / NUXT_MESSAGE_DAYS.
+    pictureDays: 10,
+    messageDays: 0,
+    // Most pictures one visitor can send in 24 hours. 0 = no limit. Override with NUXT_DAILY_PICTURES.
+    dailyPictures: 0
   },
 
   app: {

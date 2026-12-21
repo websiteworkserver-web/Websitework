@@ -4,6 +4,7 @@ export interface ChatMessage {
   text: string
   image: string | null // URL of the picture, if one was sent
   createdAt: number // milliseconds since 1970
+  kept?: boolean // true if it is never erased (only the admin is told)
 }
 
 // Someone who forgot their password

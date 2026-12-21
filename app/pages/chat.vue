@@ -4,6 +4,16 @@ definePageMeta({ middleware: 'visitor' })
 
 const { user, clear } = useUserSession()
 
+const { data: days } = await useFetch('/api/erase-days')
+const notice = computed(() => {
+  const { pictures = 0, messages = 0 } = days.value ?? {}
+  // A picture goes with its message, so it never outlives the message.
+  const pictureDays = pictures && messages ? Math.min(pictures, messages) : pictures || messages
+  if (!pictureDays) return ''
+  const rest = messages ? ` and messages after ${messages} days` : ''
+  return `Pictures are normally erased after ${pictureDays} days${rest}. Save anything you need.`
+})
+
 async function logout() {
   await stopNotifications()
   await $fetch('/api/auth/logout', { method: 'POST' })
@@ -30,6 +40,7 @@ async function logout() {
       </header>
 
       <NotifyBar />
+      <p v-if="notice" class="border-b border-slate-100 bg-white px-4 py-2 text-balance text-center text-xs text-slate-500">{{ notice }}</p>
       <ChatThread url="/api/messages" me="user" empty-text="Say hello 👋 — your message goes straight to the admin." />
     </div>
   </div>
