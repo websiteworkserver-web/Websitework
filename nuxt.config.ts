@@ -32,10 +32,10 @@ export default defineNuxtConfig({
         { name: 'theme-color', content: '#2563eb' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'mobile-web-app-capable', content: 'yes' },
-        { name: 'apple-mobile-web-app-title', content: 'Kylie Chat' }
+        { key: 'apple-title', name: 'apple-mobile-web-app-title', content: 'Kylie Chat' }
       ],
       link: [
-        { rel: 'manifest', href: '/manifest.webmanifest' },
+        { key: 'manifest', rel: 'manifest', href: '/manifest.webmanifest' },
         { rel: 'icon', type: 'image/svg+xml', href: '/icon.svg' },
         { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }
       ]
