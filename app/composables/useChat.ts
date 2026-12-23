@@ -6,14 +6,20 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
   const messages = ref<ChatMessage[]>([])
   const loading = ref(false)
   const session = useUserSession()
+  const { playDing } = useSound()
   let timer: ReturnType<typeof setInterval> | undefined
+  let loaded = false // true after the first load, so old messages don't ding
 
   const lastId = () => messages.value.at(-1)?.id ?? 0
 
-  function add(list: ChatMessage[]) {
+  function add(list: ChatMessage[], fromPoll = false) {
     const known = new Set(messages.value.map(m => m.id))
     const fresh = list.filter(m => !known.has(m.id))
-    if (fresh.length) messages.value = [...messages.value, ...fresh]
+    if (!fresh.length) return
+    // Ding for a new message from the other side (not on first load, not for our own).
+    const mine = session.user.value?.role === 'admin' ? 'admin' : 'user'
+    if (fromPoll && loaded && fresh.some(m => m.sender !== mine)) playDing()
+    messages.value = [...messages.value, ...fresh]
   }
 
   // Answers that arrive after the admin has switched to another person are thrown away,
@@ -25,7 +31,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     if (!u) return
     try {
       const list = await $fetch<ChatMessage[]>(u, { query: { after: lastId() } })
-      if (stillOpen(u)) add(list)
+      if (stillOpen(u)) add(list, true)
     } catch (err) {
       const status = (err as { status?: number }).status
       if (status === 401 || status === 403) {
@@ -61,11 +67,13 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
   watch(() => toValue(url), async (u) => {
     clearInterval(timer)
     messages.value = []
+    loaded = false
     if (!u) return
     loading.value = true
     if (import.meta.server) return // messages load in the browser, which has the login cookie
     await poll()
     if (!stillOpen(u)) return // switched again while loading; the newer switch takes over
+    loaded = true
     loading.value = false
     timer = setInterval(poll, 2000)
   }, { immediate: true })

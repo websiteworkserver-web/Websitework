@@ -18,6 +18,7 @@ self.addEventListener('push', (event) => {
       icon: '/icon-192.png',
       badge: '/icon-192.png',
       vibrate: [200, 100, 200], // buzz on Android, like a chat app
+      silent: false, // play the phone's notification sound
       timestamp: Date.now(),
       tag: note.title, // a newer message from the same person replaces the older one
       renotify: true,

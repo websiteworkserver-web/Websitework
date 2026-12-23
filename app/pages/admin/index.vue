@@ -17,9 +17,17 @@ const shown = computed(() => {
 })
 const totalUnread = computed(() => conversations.value.reduce((n, c) => n + c.unread, 0))
 
+const { playDing } = useSound()
+let firstLoad = true
+
 async function loadInbox() {
   try {
-    conversations.value = await $fetch<Conversation[]>('/api/admin/conversations')
+    const list = await $fetch<Conversation[]>('/api/admin/conversations')
+    // Ding when someone has written since the last check.
+    const before = new Map(conversations.value.map(c => [c.userId, c.unread]))
+    if (!firstLoad && list.some(c => c.unread > (before.get(c.userId) ?? 0))) playDing()
+    firstLoad = false
+    conversations.value = list
   } catch {
     // try again on the next tick
   }
@@ -40,6 +48,8 @@ onBeforeUnmount(() => clearInterval(timer))
 
 useHead(() => ({ title: totalUnread.value ? `(${totalUnread.value}) Admin inbox` : 'Admin inbox' }))
 
+const settingsOpen = ref(false)
+
 async function logout() {
   await stopNotifications()
   await $fetch('/api/auth/logout', { method: 'POST' })
@@ -53,9 +63,16 @@ async function logout() {
     <header class="flex items-center gap-3 bg-blue-600 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
       <span class="text-lg font-semibold">Admin inbox</span>
       <span v-if="totalUnread" class="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-blue-700">{{ totalUnread }} new</span>
-      <button class="ml-auto rounded-full px-4 py-2.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">Log out</button>
+      <button class="ml-auto rounded-full p-2.5 text-blue-50 hover:bg-white/15" aria-label="Notification settings" @click="settingsOpen = true">
+        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+        </svg>
+      </button>
+      <button class="rounded-full px-4 py-2.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">Log out</button>
     </header>
     <NotifyBar />
+    <ClientOnly><NotifySettings v-model="settingsOpen" /></ClientOnly>
     <ResetRequests />
 
     <div class="flex min-h-0 flex-1">

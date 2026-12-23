@@ -14,6 +14,8 @@ const notice = computed(() => {
   return `Pictures are normally erased after ${pictureDays} days${rest}. Save anything you need.`
 })
 
+const settingsOpen = ref(false)
+
 async function logout() {
   await stopNotifications()
   await $fetch('/api/auth/logout', { method: 'POST' })
@@ -34,12 +36,19 @@ async function logout() {
           <p class="font-semibold leading-tight">Admin</p>
           <p class="truncate text-xs text-blue-100">Chatting as {{ user?.name }}</p>
         </div>
+        <button class="rounded-full p-2.5 text-blue-50 hover:bg-white/15" aria-label="Notification settings" @click="settingsOpen = true">
+          <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+        </button>
         <button class="rounded-full px-4 py-2.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">
           Log out
         </button>
       </header>
 
       <NotifyBar />
+      <ClientOnly><NotifySettings v-model="settingsOpen" /></ClientOnly>
       <p v-if="notice" class="border-b border-slate-100 bg-white px-4 py-2 text-balance text-center text-xs text-slate-500">{{ notice }}</p>
       <ChatThread url="/api/messages" me="user" empty-title="Say hello" empty-text="Only you and the admin can see this chat." />
     </div>
