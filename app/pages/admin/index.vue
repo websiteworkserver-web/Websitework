@@ -60,8 +60,9 @@ async function logout() {
 </script>
 
 <template>
-  <div class="flex h-dvh flex-col">
-    <header class="flex items-center gap-3 bg-blue-600 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
+  <div class="flex h-[var(--app-height,100dvh)] flex-col">
+    <!-- On phones an open chat gets the whole screen, like Messenger; the back arrow returns here. -->
+    <header class="items-center gap-3 bg-blue-600 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white md:flex" :class="selectedId ? 'hidden' : 'flex'">
       <span class="text-lg font-semibold">Admin inbox</span>
       <span v-if="totalUnread" class="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-blue-700">{{ totalUnread }} new</span>
       <button class="ml-auto rounded-full p-2.5 text-blue-50 hover:bg-white/15" aria-label="Notification settings" @click="settingsOpen = true">
@@ -72,7 +73,7 @@ async function logout() {
       </button>
       <button class="rounded-full px-4 py-2.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">Log out</button>
     </header>
-    <NotifyBar />
+    <div :class="selectedId ? 'hidden md:block' : ''"><NotifyBar /></div>
     <ClientOnly><NotifySettings v-model="settingsOpen" /></ClientOnly>
     <ResetRequests />
 
@@ -118,7 +119,7 @@ async function logout() {
       <!-- Open conversation -->
       <section class="min-w-0 flex-1 flex-col bg-white md:flex" :class="selectedId ? 'flex' : 'hidden'">
         <template v-if="selected">
-          <div class="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+          <div class="flex items-center gap-3 border-b border-slate-200 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-3">
             <button class="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-blue-600 hover:bg-blue-50 md:hidden" aria-label="Back" @click="selectedId = null">←</button>
             <Avatar :name="selected.name" />
             <div>

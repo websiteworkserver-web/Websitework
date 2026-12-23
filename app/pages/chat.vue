@@ -26,7 +26,7 @@ async function logout() {
 </script>
 
 <template>
-  <div class="flex h-dvh justify-center bg-gradient-to-br from-blue-100 via-slate-100 to-sky-100 sm:p-6">
+  <div class="flex h-[var(--app-height,100dvh)] justify-center bg-gradient-to-br from-blue-100 via-slate-100 to-sky-100 sm:p-6">
     <div class="flex w-full max-w-2xl flex-col overflow-hidden bg-white sm:rounded-3xl sm:shadow-2xl sm:shadow-blue-950/15">
       <header class="flex items-center gap-3 bg-blue-600 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
         <div class="relative">
