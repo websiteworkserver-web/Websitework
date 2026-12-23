@@ -33,28 +33,33 @@ const lastSent = new Map<string, number>()
 
 // Sends in the background, so the person writing never waits for it.
 export function notify(event: H3Event, userId: number, note: { title: string, body: string, url: string }) {
-  const devices = useDb()
-    .prepare('SELECT endpoint, p256dh, auth FROM push_devices WHERE user_id = ?')
-    .all(userId) as unknown as Device[]
-  if (!devices.length) return
-
   const now = Date.now()
   const same = `${userId}:${note.title}:${note.body}`
   if (now - (lastSent.get(same) ?? 0) < 5000) return
   if (lastSent.size > 1000) lastSent.clear()
   lastSent.set(same, now)
+  event.waitUntil(sendToDevices(event, userId, note))
+}
+
+// Sends to every device of one person and says how many got it. The test button waits for this.
+export async function sendToDevices(event: H3Event, userId: number, note: { title: string, body: string, url: string, test?: boolean }) {
+  const devices = useDb()
+    .prepare('SELECT endpoint, p256dh, auth FROM push_devices WHERE user_id = ?')
+    .all(userId) as unknown as Device[]
 
   // Notification services want a contact for the sender: the site's own address.
   const origin = getRequestURL(event, { xForwardedHost: true }).origin
   const vapidDetails = { subject: origin.startsWith('https:') ? origin : 'mailto:admin@example.com', ...pushKeys() }
 
-  event.waitUntil(Promise.all(devices.map(async (d) => {
+  let sent = 0
+  await Promise.all(devices.map(async (d) => {
     try {
       await sendNotification(
         { endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } },
         JSON.stringify(note),
         { vapidDetails, TTL: 24 * 60 * 60, urgency: 'high', timeout: 10_000 }
       )
+      sent++
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode
       if (status === 404 || status === 410) {
@@ -64,5 +69,6 @@ export function notify(event: H3Event, userId: number, note: { title: string, bo
         console.error('Could not send a notification', status ?? err)
       }
     }
-  })))
+  }))
+  return { devices: devices.length, sent }
 }

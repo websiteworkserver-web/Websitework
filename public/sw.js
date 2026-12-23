@@ -12,7 +12,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     const note = event.data ? event.data.json() : { title: 'Kylie Chat', body: 'New message', url: '/' }
     const windows = await self.clients.matchAll({ type: 'window' })
-    if (!isSafari && windows.some(w => w.focused)) return // already looking at the chat
+    if (!isSafari && !note.test && windows.some(w => w.focused)) return // already looking at the chat
     await self.registration.showNotification(note.title, {
       body: note.body,
       icon: '/icon-192.png',
