@@ -25,9 +25,12 @@ async function saveDevice() {
   await $fetch('/api/push/device', { method: 'POST', body: device.toJSON() })
 }
 
+// Shared, so the popup and the bar agree once notifications are on.
+const state = ref<NotifyState>('hidden')
+
 export function useNotifications() {
-  const state = ref<NotifyState>('hidden')
   const { browser, canInstall } = useInstallApp()
+  const { loggedIn } = useUserSession()
 
   onMounted(async () => {
     if (!supported()) {
@@ -36,7 +39,7 @@ export function useNotifications() {
     }
     if (Notification.permission === 'denied') state.value = 'blocked'
     else if (Notification.permission === 'default') state.value = 'ask'
-    else await saveDevice().catch(() => { state.value = 'ask' })
+    else if (loggedIn.value) await saveDevice().catch(() => { state.value = 'ask' }) // only a logged-in device can be saved
   })
 
   // Must run from a click: browsers only show their question then.

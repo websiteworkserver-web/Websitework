@@ -11,4 +11,5 @@ useHead(() => ({
 
 <template>
   <NuxtPage />
+  <ClientOnly><AppPopup /></ClientOnly>
 </template>

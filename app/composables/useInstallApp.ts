@@ -69,3 +69,49 @@ export function useInstallApp() {
 
   return { canInstall, browser: readonly(browser), install }
 }
+
+// The steps to install by hand, for browsers that have no Install box we can open (such as iPhone).
+export function useInstallSteps(appName: string) {
+  const { browser } = useInstallApp()
+  const done = `${appName} now opens from its own icon, like any app.`
+  return computed(() => {
+    switch (browser.value) {
+      case 'ios':
+        return [
+          { icon: 'share', text: 'Tap the Share button in your browser’s toolbar.' },
+          { icon: 'plus', text: 'Scroll down and tap “Add to Home Screen”.' },
+          { icon: 'check', text: `Tap “Add”. ${done}` }
+        ]
+      case 'mac-safari':
+        return [
+          { icon: 'share', text: 'Click the Share button in Safari’s toolbar, or open the File menu.' },
+          { icon: 'dock', text: 'Choose “Add to Dock”.' },
+          { icon: 'check', text: `Click “Add”. ${done}` }
+        ]
+      case 'android':
+        return [
+          { icon: 'menu', text: 'Tap the ⋮ menu at the top right of your browser.' },
+          { icon: 'plus', text: 'Tap “Install app” or “Add to Home screen”.' },
+          { icon: 'check', text: `Tap “Install”. ${done}` }
+        ]
+      case 'edge':
+        return [
+          { icon: 'install', text: 'Click the install icon at the right end of the address bar.' },
+          { icon: 'menu', text: 'No icon? Open the ⋯ menu, then Apps, then “Install this site as an app”.' },
+          { icon: 'check', text: `Click “Install”. ${done}` }
+        ]
+      case 'chrome':
+        return [
+          { icon: 'install', text: 'Click the install icon at the right end of the address bar.' },
+          { icon: 'menu', text: 'No icon? Open the ⋮ menu, then “Cast, save and share”, then “Install page as app”.' },
+          { icon: 'check', text: `Click “Install”. ${done}` }
+        ]
+      default:
+        return [
+          { icon: 'menu', text: 'Open your browser’s menu and look for “Install” or “Add to Home Screen”.' },
+          { icon: 'install', text: 'Don’t see it? Open this page in Chrome, Edge or Safari instead.' },
+          { icon: 'check', text: `Confirm, and ${done.charAt(0).toLowerCase()}${done.slice(1)}` }
+        ]
+    }
+  })
+}
