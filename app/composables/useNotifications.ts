@@ -10,6 +10,28 @@ function toBytes(key: string) {
   return Uint8Array.from(text, c => c.charCodeAt(0))
 }
 
+// The admin pages get their own background script, covering only /admin like the Kylie Admin app.
+// Android only shows a notification as coming from an installed app when the script's area
+// fits inside the app's area; with one script for the whole site, admin notifications reached Chrome only.
+export function workerScope() {
+  return location.pathname.startsWith('/admin') ? '/admin' : '/'
+}
+
+// Registers this side's background script and waits until it's running.
+export async function registerWorker() {
+  const registration = await navigator.serviceWorker.register('/sw.js', { scope: workerScope() })
+  if (registration.active) return registration
+  const worker = registration.installing ?? registration.waiting
+  await new Promise<void>((resolve) => {
+    if (!worker) return resolve()
+    worker.addEventListener('statechange', () => { if (worker.state === 'activated') resolve() })
+  })
+  return registration
+}
+
+// The background script for the page that's open now.
+const currentWorker = () => navigator.serviceWorker.getRegistration(workerScope())
+
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
 // Each step fails with a message a person can act on.
@@ -24,8 +46,7 @@ async function saveDevice() {
 
   let pushManager: PushManager
   try {
-    await navigator.serviceWorker.register('/sw.js')
-    pushManager = (await withTimeout(navigator.serviceWorker.ready, 10_000)).pushManager
+    pushManager = (await withTimeout(registerWorker(), 10_000)).pushManager
   } catch {
     throw new Error('This browser didn’t finish setting up. Reload the page and try again.')
   }
@@ -47,6 +68,18 @@ async function saveDevice() {
     await $fetch('/api/push/device', { method: 'POST', body: device.toJSON() })
   } catch {
     throw new Error('Couldn’t save this device. Check your internet and try again.')
+  }
+
+  // The admin used to share the whole-site script. Drop that old address, or the phone gets everything twice.
+  if (workerScope() === '/admin') await forgetSiteWideDevice()
+}
+
+async function forgetSiteWideDevice() {
+  try {
+    const old = await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription()
+    if (old) await $fetch('/api/push/device', { method: 'DELETE', body: { endpoint: old.endpoint } })
+  } catch {
+    // not important
   }
 }
 
@@ -118,7 +151,7 @@ export function useNotifications() {
   async function reset() {
     error.value = ''
     try {
-      const registration = await navigator.serviceWorker.getRegistration()
+      const registration = await currentWorker()
       const old = await registration?.pushManager.getSubscription()
       if (old) {
         await $fetch('/api/push/device', { method: 'DELETE', body: { endpoint: old.endpoint } }).catch(() => {})
@@ -146,7 +179,7 @@ export async function notifyDetails() {
   }
   const permission = Notification.permission
   rows.push({ label: 'Permission', value: { granted: 'Allowed', denied: 'Blocked', default: 'Not asked yet' }[permission], ok: permission === 'granted' })
-  const registration = await navigator.serviceWorker.getRegistration()
+  const registration = await currentWorker()
   rows.push({ label: 'Background worker', value: registration?.active ? 'Running' : 'Missing', ok: !!registration?.active })
   const device = await registration?.pushManager.getSubscription()
   rows.push({ label: 'Push address', value: device ? 'Yes' : 'None', ok: !!device })
@@ -175,10 +208,10 @@ export function unblockSteps(browser: string, installed: boolean) {
 export async function stopNotifications() {
   try {
     if (!supported()) return
-    const registration = await navigator.serviceWorker.getRegistration()
+    const registration = await currentWorker()
     const device = await registration?.pushManager.getSubscription()
-    if (!device) return
-    await $fetch('/api/push/device', { method: 'DELETE', body: { endpoint: device.endpoint } })
+    if (device) await $fetch('/api/push/device', { method: 'DELETE', body: { endpoint: device.endpoint } })
+    if (workerScope() === '/admin') await forgetSiteWideDevice()
   } catch {
     // logging out matters more
   }
@@ -190,7 +223,7 @@ export function useClearOnOpen() {
   if (import.meta.server) return
   function clear() {
     if (document.visibilityState !== 'visible' || !('serviceWorker' in navigator)) return
-    navigator.serviceWorker.ready.then(r => r.active?.postMessage('chat-opened')).catch(() => {})
+    currentWorker().then(r => r?.active?.postMessage('chat-opened')).catch(() => {})
     if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {})
   }
   onMounted(() => {

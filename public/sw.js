@@ -11,7 +11,7 @@ const isSafari = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.t
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     const note = event.data ? event.data.json() : { title: 'Kylie Chat', body: 'New message', url: '/' }
-    const windows = await self.clients.matchAll({ type: 'window' })
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     // Skip it only if that exact chat is open and on screen right now (like Messenger).
     // Any other page of the site being open, e.g. the visitor side in Chrome, must not hide the admin's notification.
     const watching = windows.some(w => w.focused && w.visibilityState === 'visible' && new URL(w.url).pathname === note.url)
@@ -53,7 +53,7 @@ self.addEventListener('notificationclick', (event) => {
   const url = event.notification.data.url
   event.waitUntil((async () => {
     await updateBadge()
-    const windows = await self.clients.matchAll({ type: 'window' })
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     const open = windows.find(w => new URL(w.url).pathname === url)
     if (open) await open.focus()
     else await self.clients.openWindow(url)
