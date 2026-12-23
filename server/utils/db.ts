@@ -57,6 +57,17 @@ export function useDb() {
     );
 
     CREATE INDEX IF NOT EXISTS messages_by_user ON messages (user_id, id);
+
+    -- Friends who opened someone's invite link and asked for an account.
+    -- Kept after the admin answers (status changes), so the history stays.
+    CREATE TABLE IF NOT EXISTS account_requests (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      name       TEXT    NOT NULL,
+      contact    TEXT    NOT NULL,           -- phone or WhatsApp, to send the login to
+      invited_by INTEGER REFERENCES users(id),
+      status     TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'made', 'ignored')),
+      created_at INTEGER NOT NULL
+    );
   `)
 
   // Columns added later: older databases don't have them yet.
@@ -72,6 +83,9 @@ export function useDb() {
   addColumn(db, 'users', 'reset_asked_at', 'INTEGER') // when they said they forgot their password
   addColumn(db, 'users', 'reset_code_hash', 'TEXT')
   addColumn(db, 'users', 'reset_expires_at', 'INTEGER')
+  addColumn(db, 'users', 'invite_code', 'TEXT') // the code in their invite link, made the first time they open Invite
+  addColumn(db, 'users', 'invited_by', 'INTEGER') // who invited them, if they joined through a link
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_by_invite_code ON users (invite_code)')
   shareDevices(db)
   return db
 }

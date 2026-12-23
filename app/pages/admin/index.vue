@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The admin inbox: everyone who wrote on the left, the open conversation on the right.
-import type { Conversation } from '#shared/types/chat'
+import type { AccountRequest, Conversation } from '#shared/types/chat'
 
 definePageMeta({ middleware: 'admin' })
 
@@ -93,6 +93,19 @@ useHead(() => ({ title: totalUnread.value ? `(${totalUnread.value}) Admin inbox`
 const settingsOpen = ref(false)
 useClearOnOpen()
 
+// Making an account for a friend who asked through an invite link
+const newAccountOpen = ref(false)
+const newAccountFor = ref<AccountRequest | null>(null)
+const accountRequests = ref<{ load: () => Promise<void> } | null>(null)
+function newAccount(request: AccountRequest) {
+  newAccountFor.value = request
+  newAccountOpen.value = true
+}
+function accountMade() {
+  accountRequests.value?.load()
+  loadInbox()
+}
+
 async function logout() {
   await stopNotifications()
   await $fetch('/api/auth/logout', { method: 'POST' })
@@ -117,6 +130,8 @@ async function logout() {
     </header>
     <div :class="selectedId ? 'hidden md:block' : ''"><NotifyBar /></div>
     <ClientOnly><NotifySettings v-model="settingsOpen" /></ClientOnly>
+    <ClientOnly><NewAccount v-model="newAccountOpen" :request="newAccountFor" @made="accountMade" /></ClientOnly>
+    <AccountRequests ref="accountRequests" @create="newAccount" />
     <ResetRequests />
 
     <div class="flex min-h-0 flex-1">
@@ -169,6 +184,7 @@ async function logout() {
             <div class="min-w-0 flex-1">
               <div class="flex items-baseline gap-2">
                 <span class="truncate font-medium" :class="c.unread ? 'text-slate-900' : 'text-slate-700'">{{ c.name }}</span>
+                <span v-if="c.invited" class="shrink-0 rounded-full bg-blue-50 px-2 py-px text-xs text-blue-700">Invited {{ c.invited }}</span>
                 <span class="ml-auto shrink-0 text-xs text-slate-500">{{ formatShort(c.lastAt) }}</span>
               </div>
               <div class="flex items-center gap-2">

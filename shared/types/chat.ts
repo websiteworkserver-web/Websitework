@@ -26,4 +26,14 @@ export interface Conversation {
   lastAt: number
   unread: number // messages from this user the admin has not opened yet
   typing: boolean // this visitor is typing right now
+  invited: number // friends who got an account through this visitor's invite link
+}
+
+// A friend who asked for an account through someone's invite link
+export interface AccountRequest {
+  id: number
+  name: string
+  contact: string // phone or WhatsApp
+  invitedBy: string | null // name of the visitor who sent the link
+  createdAt: number
 }

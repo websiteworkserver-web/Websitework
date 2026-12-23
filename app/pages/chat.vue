@@ -15,6 +15,7 @@ const notice = computed(() => {
 })
 
 const settingsOpen = ref(false)
+const inviteOpen = ref(false)
 useClearOnOpen()
 
 async function logout() {
@@ -37,6 +38,10 @@ async function logout() {
           <p class="font-semibold leading-tight">Admin</p>
           <p class="truncate text-xs text-blue-100">Chatting as {{ user?.name }}</p>
         </div>
+        <button class="flex items-center gap-1.5 rounded-full bg-white/15 p-2.5 text-sm font-medium text-white hover:bg-white/25 sm:px-3.5 sm:py-2" aria-label="Invite a friend" @click="inviteOpen = true">
+          <svg viewBox="0 0 24 24" class="h-5 w-5 sm:h-[18px] sm:w-[18px]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4" /><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1" /><path d="M19 8v6M16 11h6" /></svg>
+          <span class="hidden sm:inline">Invite</span>
+        </button>
         <button class="rounded-full p-2.5 text-blue-50 hover:bg-white/15" aria-label="Notification settings" @click="settingsOpen = true">
           <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
@@ -50,6 +55,7 @@ async function logout() {
 
       <NotifyBar />
       <ClientOnly><NotifySettings v-model="settingsOpen" /></ClientOnly>
+      <ClientOnly><InviteFriend v-model="inviteOpen" /></ClientOnly>
       <p v-if="notice" class="border-b border-slate-100 bg-white px-4 py-2 text-balance text-center text-xs text-slate-500">{{ notice }}</p>
       <ChatThread url="/api/messages" me="user" other-name="Admin" empty-title="Say hello" empty-text="Only you and the admin can see this chat." />
     </div>
