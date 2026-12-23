@@ -24,6 +24,10 @@ async function login() {
 
 <template>
   <AuthShell title="Admin login" subtitle="Read and answer every visitor's messages.">
+    <template #top>
+      <ClientOnly><InstallBar app-name="Kylie Admin" /></ClientOnly>
+    </template>
+
     <form class="space-y-4" @submit.prevent="login">
       <TextField v-model="username" label="Username" autocomplete="username" />
       <TextField v-model="password" label="Password" type="password" autocomplete="current-password" />

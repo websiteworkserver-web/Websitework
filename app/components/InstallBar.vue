@@ -2,6 +2,8 @@
 // "Click here to install" bar at the top of the welcome page.
 // Hidden only inside the installed app itself.
 // If the browser's own Install box is ready, the button opens it; otherwise it shows the steps.
+// The admin login page uses it too, for the Kylie Admin app.
+withDefaults(defineProps<{ appName?: string }>(), { appName: 'Kylie Chat' })
 const { canInstall, install } = useInstallApp()
 const showSteps = ref(false)
 
@@ -39,12 +41,12 @@ async function onClick() {
         <div class="flex items-center gap-3">
           <img src="/icon-192.png" alt="" class="h-12 w-12 rounded-xl">
           <div>
-            <h2 id="install-title" class="font-semibold text-slate-900">Install Kylie Chat</h2>
+            <h2 id="install-title" class="font-semibold text-slate-900">Install {{ appName }}</h2>
             <p class="text-sm text-slate-500">Free, and it takes a few seconds.</p>
           </div>
         </div>
 
-        <InstallSteps app-name="Kylie Chat" class="mt-5" />
+        <InstallSteps :app-name="appName" class="mt-5" />
 
         <button
           type="button"
