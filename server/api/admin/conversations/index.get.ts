@@ -3,6 +3,8 @@ import type { Conversation } from '#shared/types/chat'
 // The admin's inbox: everyone who has written, newest conversation first.
 export default defineEventHandler(async (event) => {
   await requireAdmin(event)
+  // The inbox is open on the admin's phone or computer, so every visitor message has reached it.
+  useDb().prepare(`UPDATE messages SET delivered = 1 WHERE sender = 'user' AND delivered = 0`).run()
 
   const rows = useDb().prepare(`
     SELECT u.id AS userId, u.name,

@@ -9,13 +9,14 @@ const props = defineProps<{
   emptyText?: string
 }>()
 
-const { messages, loading, seenUpTo, send, toggleKeep } = useChat(() => props.url)
+const { messages, loading, seenUpTo, deliveredUpTo, send, toggleKeep } = useChat(() => props.url)
 
-// Like Messenger: under your last message, "Sent" until the other side opens the chat, then "Seen".
+// Like WhatsApp: under your last message, "Sent", then "Delivered" once it reaches their phone, then "Seen".
 const status = computed(() => {
   const last = messages.value.at(-1)
   if (!last || last.sender !== props.me) return ''
-  return last.id <= seenUpTo.value ? 'Seen' : 'Sent'
+  if (last.id <= seenUpTo.value) return 'Seen'
+  return last.id <= deliveredUpTo.value ? 'Delivered' : 'Sent'
 })
 
 const text = ref('')
@@ -244,7 +245,7 @@ watch(() => messages.value.length, async () => {
           </div>
         </template>
         <p v-if="status" class="-mt-2 mb-2 px-1 text-right text-[11px] font-medium" :class="status === 'Seen' ? 'text-blue-700' : 'text-slate-500'" aria-live="polite">
-          {{ status === 'Seen' ? 'Seen' : 'Sent ✓' }}
+          {{ { Seen: 'Seen', Delivered: 'Delivered ✓✓', Sent: 'Sent ✓' }[status] }}
         </p>
       </div>
     </div>

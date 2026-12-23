@@ -6,6 +6,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
   const messages = ref<ChatMessage[]>([])
   const loading = ref(false)
   const seenUpTo = ref(0) // the other side has opened our messages up to this id
+  const deliveredUpTo = ref(0) // ...and their phone has received them up to this id
   const session = useUserSession()
   const { playDing } = useSound()
   let timer: ReturnType<typeof setInterval> | undefined
@@ -35,6 +36,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
       if (!stillOpen(u)) return
       add(res._data ?? [], true)
       seenUpTo.value = Number(res.headers.get('x-seen-up-to')) || 0
+      deliveredUpTo.value = Number(res.headers.get('x-delivered-up-to')) || 0
     } catch (err) {
       const status = (err as { status?: number }).status
       if (status === 401 || status === 403) {
@@ -71,6 +73,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     clearInterval(timer)
     messages.value = []
     seenUpTo.value = 0
+    deliveredUpTo.value = 0
     loaded = false
     if (!u) return
     loading.value = true
@@ -84,5 +87,5 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
 
   onBeforeUnmount(() => clearInterval(timer))
 
-  return { messages, loading, seenUpTo, send, toggleKeep }
+  return { messages, loading, seenUpTo, deliveredUpTo, send, toggleKeep }
 }

@@ -57,13 +57,21 @@ function checkDailyPictures(event: H3Event, userId: number) {
   }
 }
 
-// The newest message from `from` that the other side has opened (0 if none).
-// Sent to the page in a header, so it can show "Seen" under the last message.
+// Marks messages written by `from` (up to `upTo`, or all) as having reached the other side's phone.
+export function markDelivered(userId: number, from: 'user' | 'admin', upTo = Number.MAX_SAFE_INTEGER) {
+  useDb().prepare('UPDATE messages SET delivered = 1 WHERE user_id = ? AND sender = ? AND id <= ? AND delivered = 0').run(userId, from, upTo)
+}
+
+// How far the other side has got with messages from `from`: delivered to their phone, and opened.
+// Sent to the page in headers, so it can show "Delivered" or "Seen" under the last message.
 export function seenUpTo(event: H3Event, userId: number, from: 'user' | 'admin') {
-  const { id } = useDb()
-    .prepare('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE user_id = ? AND sender = ? AND seen = 1')
-    .get(userId, from) as { id: number }
-  setResponseHeader(event, 'x-seen-up-to', String(id))
+  const row = useDb().prepare(`
+    SELECT COALESCE(MAX(CASE WHEN seen = 1 THEN id END), 0) AS seen,
+           COALESCE(MAX(CASE WHEN seen = 1 OR delivered = 1 THEN id END), 0) AS delivered
+    FROM messages WHERE user_id = ? AND sender = ?
+  `).get(userId, from) as { seen: number, delivered: number }
+  setResponseHeader(event, 'x-seen-up-to', String(row.seen))
+  setResponseHeader(event, 'x-delivered-up-to', String(row.delivered))
 }
 
 // Reads the form a page sends (text and/or one picture), saves it, and returns the new message.

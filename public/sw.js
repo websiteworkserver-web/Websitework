@@ -11,11 +11,16 @@ const isSafari = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.t
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     const note = event.data ? event.data.json() : { title: 'Kylie Chat', body: 'New message', url: '/' }
+    // Tell the server this phone got the message, so the sender sees "Delivered".
+    // Waited for below, so the phone doesn't stop the script before it's sent.
+    const told = note.id
+      ? fetch('/api/push/delivered', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: note.id }) }).catch(() => {})
+      : Promise.resolve()
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     // Skip it only if that exact chat is open and on screen right now (like Messenger).
     // Any other page of the site being open, e.g. the visitor side in Chrome, must not hide the admin's notification.
     const watching = windows.some(w => w.focused && w.visibilityState === 'visible' && new URL(w.url).pathname === note.url)
-    if (!isSafari && !note.test && watching) return
+    if (!isSafari && !note.test && watching) return told
     await self.registration.showNotification(note.title, {
       body: note.body,
       icon: '/icon-192.png',
@@ -28,6 +33,7 @@ self.addEventListener('push', (event) => {
       data: { url: note.url }
     })
     await updateBadge()
+    await told
   })())
 })
 

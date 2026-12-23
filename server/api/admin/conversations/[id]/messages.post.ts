@@ -6,6 +6,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'No such conversation' })
   }
   const message = await saveMessageFromForm(event, userId, 'admin')
-  notify(event, userId, { title: 'Kylie Chat', body: messagePreview(message), url: '/chat' })
+  notify(event, userId, { title: 'Kylie Chat', body: messagePreview(message), url: '/chat', id: message.id })
   return message
 })

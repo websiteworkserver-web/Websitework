@@ -61,6 +61,7 @@ export function useDb() {
 
   // Columns added later: older databases don't have them yet.
   addColumn(db, 'messages', 'keep', 'INTEGER NOT NULL DEFAULT 0')
+  addColumn(db, 'messages', 'delivered', 'INTEGER NOT NULL DEFAULT 0') // 1 once it reached the other side's phone
   addColumn(db, 'users', 'reset_asked_at', 'INTEGER') // when they said they forgot their password
   addColumn(db, 'users', 'reset_code_hash', 'TEXT')
   addColumn(db, 'users', 'reset_expires_at', 'INTEGER')

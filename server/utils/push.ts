@@ -32,7 +32,7 @@ interface Device { endpoint: string, p256dh: string, auth: string }
 const lastSent = new Map<string, number>()
 
 // Sends in the background, so the person writing never waits for it.
-export function notify(event: H3Event, userId: number, note: { title: string, body: string, url: string }) {
+export function notify(event: H3Event, userId: number, note: { title: string, body: string, url: string, id?: number }) {
   const now = Date.now()
   const same = `${userId}:${note.title}:${note.body}`
   if (now - (lastSent.get(same) ?? 0) < 5000) return
@@ -42,7 +42,7 @@ export function notify(event: H3Event, userId: number, note: { title: string, bo
 }
 
 // Sends to every device of one person and says how many got it. The test button waits for this.
-export async function sendToDevices(event: H3Event, userId: number, note: { title: string, body: string, url: string, test?: boolean }) {
+export async function sendToDevices(event: H3Event, userId: number, note: { title: string, body: string, url: string, id?: number, test?: boolean }) {
   const devices = useDb()
     .prepare('SELECT endpoint, p256dh, auth FROM push_devices WHERE user_id = ?')
     .all(userId) as unknown as Device[]
