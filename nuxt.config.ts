@@ -20,7 +20,12 @@ export default defineNuxtConfig({
     pictureDays: 10,
     messageDays: 0,
     // Most pictures one visitor can send in 24 hours. 0 = no limit. Override with NUXT_DAILY_PICTURES.
-    dailyPictures: 0
+    dailyPictures: 0,
+    // Stay logged in for 6 hours, even after closing the app or browser (admin and visitors).
+    // Without this the login was lost whenever the phone closed the app.
+    session: {
+      maxAge: 6 * 60 * 60
+    }
   },
 
   app: {
