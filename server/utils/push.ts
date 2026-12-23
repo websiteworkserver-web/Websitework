@@ -47,8 +47,9 @@ export async function sendToDevices(event: H3Event, userId: number, note: { titl
     .prepare('SELECT endpoint, p256dh, auth FROM push_devices WHERE user_id = ?')
     .all(userId) as unknown as Device[]
 
-  // Notification services want a contact for the sender: the site's own address.
-  const origin = getRequestURL(event, { xForwardedHost: true }).origin
+  // Notification services (Apple's especially) want a real contact for the sender: the site's own https address.
+  // Railway answers on https but passes the request on as http, so read the original address from its headers.
+  const origin = getRequestURL(event, { xForwardedHost: true, xForwardedProto: true }).origin
   const vapidDetails = { subject: origin.startsWith('https:') ? origin : 'mailto:admin@example.com', ...pushKeys() }
 
   let sent = 0
@@ -66,9 +67,18 @@ export async function sendToDevices(event: H3Event, userId: number, note: { titl
         // That device turned notifications off or removed the app.
         useDb().prepare('DELETE FROM push_devices WHERE endpoint = ?').run(d.endpoint)
       } else {
-        console.error('Could not send a notification', status ?? err)
+        console.error('Could not send a notification', status ?? err, (err as { body?: string }).body ?? '')
       }
     }
   }))
+  if (devices.length) console.log(`Notification "${note.title}" sent to ${sent} of ${devices.length} device(s)`)
   return { devices: devices.length, sent }
+}
+
+// What a notification says about a message, like Messenger: the text itself, cut short, or "📷 Photo".
+export function messagePreview(message: { text?: string, body?: string, image?: string | null }) {
+  const text = (message.text ?? message.body ?? '').replace(/\s+/g, ' ').trim()
+  const short = text.length > 120 ? `${text.slice(0, 117)}…` : text
+  if (message.image) return short ? `📷 ${short}` : '📷 Photo'
+  return short || 'New message'
 }

@@ -16,6 +16,9 @@ self.addEventListener('push', (event) => {
     await self.registration.showNotification(note.title, {
       body: note.body,
       icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      vibrate: [200, 100, 200], // buzz on Android, like a chat app
+      timestamp: Date.now(),
       tag: note.title, // a newer message from the same person replaces the older one
       renotify: true,
       data: { url: note.url }

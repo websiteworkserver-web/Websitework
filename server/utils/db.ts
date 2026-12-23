@@ -41,12 +41,14 @@ export function useDb() {
     );
 
     -- Phones and computers that get notifications (user 0 is the admin).
+    -- One phone can belong to several people, e.g. the admin also testing as a visitor.
     CREATE TABLE IF NOT EXISTS push_devices (
-      endpoint   TEXT    PRIMARY KEY,
+      endpoint   TEXT    NOT NULL,
       user_id    INTEGER NOT NULL,
       p256dh     TEXT    NOT NULL,
       auth       TEXT    NOT NULL,
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (endpoint, user_id)
     );
 
     CREATE TABLE IF NOT EXISTS settings (
@@ -62,10 +64,33 @@ export function useDb() {
   addColumn(db, 'users', 'reset_asked_at', 'INTEGER') // when they said they forgot their password
   addColumn(db, 'users', 'reset_code_hash', 'TEXT')
   addColumn(db, 'users', 'reset_expires_at', 'INTEGER')
+  shareDevices(db)
   return db
 }
 
 function addColumn(db: DatabaseSync, table: string, name: string, type: string) {
   const columns = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[]
   if (!columns.some(c => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`)
+}
+
+// Older databases let a phone belong to only one person, so logging in as someone else on it
+// silently stopped the first person's notifications. Rebuild that table once, keeping every device.
+function shareDevices(db: DatabaseSync) {
+  const table = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'push_devices'`).get() as { sql: string } | undefined
+  if (!table || table.sql.includes('PRIMARY KEY (endpoint, user_id)')) return
+  db.exec(`
+    BEGIN;
+    CREATE TABLE push_devices_new (
+      endpoint   TEXT    NOT NULL,
+      user_id    INTEGER NOT NULL,
+      p256dh     TEXT    NOT NULL,
+      auth       TEXT    NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (endpoint, user_id)
+    );
+    INSERT INTO push_devices_new SELECT endpoint, user_id, p256dh, auth, created_at FROM push_devices;
+    DROP TABLE push_devices;
+    ALTER TABLE push_devices_new RENAME TO push_devices;
+    COMMIT;
+  `)
 }

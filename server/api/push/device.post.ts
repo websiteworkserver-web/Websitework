@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const db = useDb()
   db.prepare(`
     INSERT INTO push_devices (endpoint, user_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth
+    ON CONFLICT (endpoint, user_id) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth
   `).run(endpoint, user.id, keys.p256dh, keys.auth, Date.now())
   // Ten devices per person is plenty; the oldest ones go.
   db.prepare(`

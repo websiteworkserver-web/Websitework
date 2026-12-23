@@ -74,6 +74,9 @@ async function check(loggedIn: boolean, isIos: boolean, installed: boolean) {
     state.value = 'ask'
     return
   }
+  // Already allowed: no need to ask again, just make sure the server has this device.
+  // Stay quiet while that happens, so the popup doesn't flash up for a moment.
+  if (state.value !== 'on') state.value = 'hidden'
   try {
     await saveDevice()
     state.value = 'on'
@@ -123,6 +126,8 @@ export function unblockSteps(browser: string, installed: boolean) {
 }
 
 // On log out, so the next person on this device doesn't get someone else's notifications.
+// Only this person's link to the device is removed: the phone keeps its permission,
+// so the next login turns notifications back on without asking again.
 export async function stopNotifications() {
   try {
     if (!supported()) return
@@ -130,7 +135,6 @@ export async function stopNotifications() {
     const device = await registration?.pushManager.getSubscription()
     if (!device) return
     await $fetch('/api/push/device', { method: 'DELETE', body: { endpoint: device.endpoint } })
-    await device.unsubscribe()
   } catch {
     // logging out matters more
   }
