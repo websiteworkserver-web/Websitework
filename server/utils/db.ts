@@ -62,6 +62,13 @@ export function useDb() {
   // Columns added later: older databases don't have them yet.
   addColumn(db, 'messages', 'keep', 'INTEGER NOT NULL DEFAULT 0')
   addColumn(db, 'messages', 'delivered', 'INTEGER NOT NULL DEFAULT 0') // 1 once it reached the other side's phone
+  addColumn(db, 'messages', 'audio', 'TEXT') // voice message file name in .data/uploads
+  addColumn(db, 'messages', 'audio_ms', 'INTEGER') // how long the voice message is
+  addColumn(db, 'messages', 'audio_wave', 'TEXT') // loudness bars for drawing it, one digit 0-9 each
+  addColumn(db, 'messages', 'unsent', 'INTEGER NOT NULL DEFAULT 0') // 1 once the sender deleted it for everyone
+  addColumn(db, 'messages', 'hidden_user', 'INTEGER NOT NULL DEFAULT 0') // 1 once the visitor deleted it for themselves
+  addColumn(db, 'messages', 'hidden_admin', 'INTEGER NOT NULL DEFAULT 0') // 1 once the admin deleted it for themselves
+  addColumn(db, 'messages', 'changed_at', 'INTEGER NOT NULL DEFAULT 0') // last unsend or delete, so open chats can catch up
   addColumn(db, 'users', 'reset_asked_at', 'INTEGER') // when they said they forgot their password
   addColumn(db, 'users', 'reset_code_hash', 'TEXT')
   addColumn(db, 'users', 'reset_expires_at', 'INTEGER')

@@ -5,5 +5,5 @@ export default defineEventHandler(async (event) => {
   markSeen(user.id, 'admin')
   seenUpTo(event, user.id, 'user')
   sendTypingHeader(event, user.id, 'admin')
-  return listMessages(user.id, after)
+  return listMessages(event, user.id, after)
 })

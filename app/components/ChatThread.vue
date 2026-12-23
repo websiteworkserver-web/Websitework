@@ -7,9 +7,10 @@ const props = defineProps<{
   me: 'user' | 'admin' // whose messages go on the right
   emptyTitle?: string
   emptyText?: string
+  otherName?: string // who is on the other side, for "… unsent a message"
 }>()
 
-const { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, toggleKeep } = useChat(() => props.url)
+const { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove } = useChat(() => props.url)
 
 // Like WhatsApp: under your last message, "Sent", then "Delivered" once it reaches their phone, then "Seen".
 const status = computed(() => {
@@ -95,6 +96,129 @@ async function keep(m: ChatMessage) {
     await toggleKeep(m)
   } catch (err) {
     error.value = errorText(err)
+  }
+}
+
+// ---- Message menu: Copy, Delete for everyone, Delete for me (like Messenger) ----
+// Phones: press and hold a message. Computers: the ⋯ button next to it, or right-click.
+
+const menuFor = ref<ChatMessage | null>(null)
+const toast = ref('')
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+let pressTimer: ReturnType<typeof setTimeout> | undefined
+let pressStart: { x: number, y: number } | null = null
+let longPressed = false // so letting go after a long press doesn't also open the picture
+
+function openMenu(m: ChatMessage) {
+  cancelPress()
+  error.value = ''
+  menuFor.value = m
+}
+
+function pressDown(e: PointerEvent, m: ChatMessage) {
+  if (e.pointerType === 'mouse') return
+  longPressed = false
+  pressStart = { x: e.clientX, y: e.clientY }
+  clearTimeout(pressTimer)
+  pressTimer = setTimeout(() => {
+    longPressed = true
+    navigator.vibrate?.(10)
+    openMenu(m)
+  }, 450)
+}
+
+function pressMove(e: PointerEvent) {
+  // Scrolling the chat isn't a long press.
+  if (pressStart && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 10) cancelPress()
+}
+
+function cancelPress() {
+  clearTimeout(pressTimer)
+  pressStart = null
+}
+
+function openPicture(picture: string) {
+  if (longPressed) {
+    longPressed = false
+    return
+  }
+  viewer.value?.open(picture)
+}
+
+function showToast(words: string) {
+  toast.value = words
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toast.value = '' }, 1800)
+}
+
+async function copyText() {
+  const m = menuFor.value
+  menuFor.value = null
+  if (!m?.text) return
+  try {
+    await navigator.clipboard.writeText(m.text)
+    showToast('Copied')
+  } catch {
+    error.value = 'Could not copy. Press and hold the words to select them instead.'
+  }
+}
+
+async function deleteChosen(forEveryone: boolean) {
+  const m = menuFor.value
+  menuFor.value = null
+  if (!m) return
+  try {
+    await remove(m, forEveryone)
+    showToast(forEveryone ? 'Deleted for everyone' : 'Deleted for you')
+  } catch (err) {
+    error.value = errorText(err)
+  }
+}
+
+function onMenuKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') menuFor.value = null
+}
+onMounted(() => window.addEventListener('keydown', onMenuKey))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onMenuKey)
+  clearTimeout(pressTimer)
+  clearTimeout(toastTimer)
+})
+
+const unsentNote = (m: ChatMessage) => m.sender === props.me ? 'You unsent a message' : `${props.otherName ?? 'They'} unsent a message`
+
+// ---- Voice messages ----
+// Tap the mic to start, then send or throw away. Recording stops and sends by itself at 2 minutes.
+
+const VOICE_LIMIT = 2 * 60 * 1000
+const voice = useVoiceRecorder(VOICE_LIMIT, () => sendRecording())
+const nearLimit = computed(() => voice.elapsed.value > VOICE_LIMIT - 10_000)
+
+async function startRecording() {
+  error.value = ''
+  try {
+    await voice.start()
+    atBottom.value = true
+  } catch (err) {
+    error.value = (err as Error).message
+  }
+}
+
+async function sendRecording() {
+  const rec = await voice.stop()
+  if (!rec) {
+    error.value = 'That was too short. Tap the mic and talk for a moment.'
+    return
+  }
+  sending.value = true
+  progress.value = 'Sending voice message…'
+  try {
+    await sendVoice(rec.blob, rec.ms, rec.wave)
+  } catch (err) {
+    error.value = errorText(err)
+  } finally {
+    sending.value = false
+    progress.value = ''
   }
 }
 
@@ -191,9 +315,27 @@ watch(() => messages.value.length, async () => {
             <!-- Several pictures sent together -->
             <div v-if="b.items.length > 1" class="w-[80%] max-w-sm">
               <div class="grid gap-1 overflow-hidden rounded-[20px]" :class="b.items.length > 4 ? 'grid-cols-3' : 'grid-cols-2'">
-                <div v-for="m in b.items" :key="m.id" class="relative aspect-square">
-                  <button type="button" class="block h-full w-full" aria-label="Open picture" @click="viewer?.open(m.image!)">
-                    <img :src="m.image!" alt="Shared picture" class="h-full w-full bg-slate-200 object-cover">
+                <div
+                  v-for="m in b.items"
+                  :key="m.id"
+                  class="group/pic relative aspect-square [-webkit-touch-callout:none]"
+                  @pointerdown="pressDown($event, m)"
+                  @pointermove="pressMove"
+                  @pointerup="cancelPress"
+                  @pointercancel="cancelPress"
+                  @contextmenu.prevent="openMenu(m)"
+                >
+                  <button type="button" class="block h-full w-full" aria-label="Open picture" @click="openPicture(m.image!)">
+                    <img :src="m.image!" alt="Shared picture" draggable="false" class="h-full w-full bg-slate-200 object-cover">
+                  </button>
+                  <button
+                    type="button"
+                    class="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition group-hover/pic:opacity-100 focus:opacity-100 pointer-coarse:hidden"
+                    aria-label="More options"
+                    title="More"
+                    @click="openMenu(m)"
+                  >
+                    <svg viewBox="0 0 24 24" class="h-4 w-4" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
                   </button>
                   <button
                     v-if="me === 'admin'"
@@ -217,16 +359,51 @@ watch(() => messages.value.length, async () => {
               <div
                 v-for="m in b.items"
                 :key="m.id"
-                class="max-w-[80%] overflow-hidden rounded-[20px] text-base leading-snug sm:max-w-[65%]"
+                class="group flex max-w-[85%] items-center gap-1 sm:max-w-[70%]"
+                :class="b.mine ? 'flex-row' : 'flex-row-reverse'"
+              >
+              <!-- ⋯ next to the message, on computers -->
+              <button
+                type="button"
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 opacity-0 transition hover:bg-slate-900/5 group-hover:opacity-100 focus:opacity-100 pointer-coarse:hidden"
+                aria-label="More options"
+                title="More"
+                @click="openMenu(m)"
+              >
+                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+              </button>
+
+              <!-- Unsent: a small note in its place, like Messenger -->
+              <div
+                v-if="m.unsent"
+                class="min-w-0 rounded-[20px] border border-slate-300 px-3.5 py-2 text-sm italic text-slate-500 [-webkit-touch-callout:none] pointer-coarse:select-none"
+                @pointerdown="pressDown($event, m)"
+                @pointermove="pressMove"
+                @pointerup="cancelPress"
+                @pointercancel="cancelPress"
+                @contextmenu.prevent="openMenu(m)"
+              >
+                {{ unsentNote(m) }}
+              </div>
+
+              <div
+                v-else
+                class="min-w-0 overflow-hidden rounded-[20px] text-base leading-snug [-webkit-touch-callout:none] pointer-coarse:select-none"
+                @pointerdown="pressDown($event, m)"
+                @pointermove="pressMove"
+                @pointerup="cancelPress"
+                @pointercancel="cancelPress"
+                @contextmenu.prevent="openMenu(m)"
                 :class="[
                   b.mine ? 'bg-blue-600 text-white shadow-sm shadow-blue-900/15' : 'bg-white text-slate-800 shadow-sm shadow-slate-900/10',
                   b.last && (b.mine ? 'rounded-br-md' : 'rounded-bl-md')
                 ]"
               >
-                <button v-if="m.image" type="button" class="block w-full" aria-label="Open picture" @click="viewer?.open(m.image)">
-                  <img :src="m.image" alt="Shared picture" class="max-h-80 min-h-24 w-full min-w-40 object-cover">
+                <button v-if="m.image" type="button" class="block w-full" aria-label="Open picture" @click="openPicture(m.image)">
+                  <img :src="m.image" alt="Shared picture" draggable="false" class="max-h-80 min-h-24 w-full min-w-40 object-cover">
                 </button>
                 <div class="px-3.5 py-2">
+                  <VoiceNote v-if="m.audio" :src="m.audio" :ms="m.audioMs ?? 0" :wave="m.wave" :mine="b.mine" class="pt-0.5" />
                   <p v-if="m.text" class="whitespace-pre-wrap [overflow-wrap:anywhere]">{{ m.text }}</p>
                   <p class="mt-0.5 text-right text-[11px]" :class="b.mine ? 'text-blue-100' : 'text-slate-500'">
                     <button
@@ -235,7 +412,7 @@ watch(() => messages.value.length, async () => {
                       class="mr-2 py-1 hover:underline"
                       :class="m.kept ? 'font-semibold' : ''"
                       :aria-pressed="!!m.kept"
-                      title="Kept pictures are never erased"
+                      :title="m.audio ? 'Kept voice messages are never erased' : 'Kept pictures are never erased'"
                       @click="keep(m)"
                     >
                       {{ m.kept ? '★ Kept' : '☆ Keep' }}
@@ -243,6 +420,7 @@ watch(() => messages.value.length, async () => {
                     {{ formatTime(m.createdAt) }}
                   </p>
                 </div>
+              </div>
               </div>
             </template>
           </div>
@@ -284,9 +462,48 @@ watch(() => messages.value.length, async () => {
         </div>
       </div>
       <p v-if="progress" class="mb-2 text-sm text-slate-500" role="status">{{ progress }}</p>
+      <p v-if="toast" class="absolute -top-12 left-1/2 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-lg" role="status">{{ toast }}</p>
       <p v-if="error" class="mb-2 text-sm text-red-600" role="alert">{{ error }}</p>
 
-      <div class="flex items-end gap-2">
+      <!-- Recording a voice message -->
+      <div v-if="voice.recording.value" class="flex items-center gap-2" role="status" aria-label="Recording a voice message">
+        <button
+          type="button"
+          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-red-50 hover:text-red-600 active:scale-95"
+          aria-label="Delete recording"
+          title="Delete recording"
+          @click="voice.cancel()"
+        >
+          <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
+        </button>
+        <div class="flex h-11 min-w-0 flex-1 items-center gap-3 rounded-3xl bg-blue-600 px-4 text-white">
+          <span class="relative flex h-2.5 w-2.5 shrink-0">
+            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-300 opacity-75" />
+            <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-400" />
+          </span>
+          <span class="w-10 shrink-0 text-sm font-semibold tabular-nums" :class="nearLimit ? 'text-amber-200' : ''">{{ voiceTime(voice.elapsed.value) }}</span>
+          <div class="flex h-7 min-w-0 flex-1 items-center justify-end gap-[3px] overflow-hidden">
+            <span
+              v-for="(level, i) in voice.live.value"
+              :key="i"
+              class="w-[3px] shrink-0 rounded-full bg-white/85"
+              :style="{ height: `${Math.max(12, level * 100)}%` }"
+            />
+          </div>
+          <span v-if="nearLimit" class="hidden shrink-0 text-xs text-blue-100 sm:inline">{{ voiceTime(VOICE_LIMIT - voice.elapsed.value) }} left</span>
+        </div>
+        <button
+          type="button"
+          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition hover:bg-blue-700 active:scale-95"
+          aria-label="Send voice message"
+          title="Send voice message"
+          @click="sendRecording"
+        >
+          <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+        </button>
+      </div>
+
+      <div v-else class="flex items-end gap-2">
         <input ref="fileInput" type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" @change="onPick">
         <button
           type="button"
@@ -311,7 +528,22 @@ watch(() => messages.value.length, async () => {
           @keydown="onKeydown"
           @paste="addPictures($event.clipboardData?.files ?? [])"
         />
+        <!-- Nothing typed: the mic, like Messenger. Something typed: send. -->
         <button
+          v-if="!sending && !text.trim() && !pictures.length"
+          type="button"
+          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition hover:bg-blue-700 active:scale-95"
+          aria-label="Record a voice message"
+          title="Record a voice message"
+          @click="startRecording"
+        >
+          <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="3" width="6" height="11" rx="3" />
+            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+          </svg>
+        </button>
+        <button
+          v-else
           type="submit"
           :disabled="sending || (!text.trim() && !pictures.length)"
           class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition hover:bg-blue-700 active:scale-95 disabled:bg-slate-300"
@@ -328,5 +560,42 @@ watch(() => messages.value.length, async () => {
     </div>
 
     <PictureViewer ref="viewer" :pictures="allPictures" />
+
+    <!-- What to do with a message -->
+    <Teleport to="body">
+      <div
+        v-if="menuFor"
+        class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Message options"
+        @click.self="menuFor = null"
+      >
+        <div class="w-full max-w-sm overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-3xl">
+          <p class="truncate border-b border-slate-100 px-5 py-3 text-center text-sm text-slate-500">
+            {{ menuFor.unsent ? unsentNote(menuFor) : menuFor.audio ? '🎤 Voice message' : menuFor.text || '📷 Photo' }}
+          </p>
+          <button v-if="menuFor.text && !menuFor.unsent" type="button" class="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50" @click="copyText">
+            <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+            <span class="font-medium text-slate-800">Copy</span>
+          </button>
+          <button v-if="menuFor.sender === me && !menuFor.unsent" type="button" class="flex w-full items-start gap-3 px-5 py-3.5 text-left hover:bg-red-50" @click="deleteChosen(true)">
+            <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-red-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
+            <span>
+              <span class="block font-medium text-red-600">Delete for everyone</span>
+              <span class="block text-xs text-slate-500">Removed for you and {{ otherName ?? 'them' }}. They may have seen it already.</span>
+            </span>
+          </button>
+          <button type="button" class="flex w-full items-start gap-3 px-5 py-3.5 text-left hover:bg-slate-50" @click="deleteChosen(false)">
+            <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
+            <span>
+              <span class="block font-medium text-slate-800">Delete for me</span>
+              <span class="block text-xs text-slate-500">Removed only from your chat. {{ menuFor.unsent ? '' : `${otherName ?? 'They'} can still see it.` }}</span>
+            </span>
+          </button>
+          <button type="button" class="w-full border-t border-slate-100 px-5 py-3.5 font-medium text-slate-600 hover:bg-slate-50" @click="menuFor = null">Cancel</button>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

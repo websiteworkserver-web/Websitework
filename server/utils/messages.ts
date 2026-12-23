@@ -1,10 +1,21 @@
 import { randomUUID } from 'node:crypto'
-import { writeFile } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { H3Event } from 'h3'
 import type { ChatMessage } from '#shared/types/chat'
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // 5 MB
+const MAX_AUDIO_BYTES = 5 * 1024 * 1024 // 5 MB; two minutes of voice is usually under 1 MB
+export const MAX_VOICE_MS = 2 * 60 * 1000 // voice messages stop at 2 minutes
+// Phones record in different formats: Android and computers mostly WebM, iPhones MP4.
+const AUDIO_TYPES: Record<string, string> = {
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/mpeg': 'mp3'
+}
 const IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -17,27 +28,71 @@ interface MessageRow {
   sender: 'user' | 'admin'
   body: string
   image: string | null
+  audio: string | null
+  audio_ms: number | null
+  audio_wave: string | null
   keep: number
+  unsent: number
+  hidden: number // deleted by the person reading, for themselves only
   created_at: number
 }
 
+const COLUMNS = 'id, sender, body, image, audio, audio_ms, audio_wave, keep, unsent, created_at'
+
 function toChatMessage(row: MessageRow, forAdmin: boolean): ChatMessage {
+  if (row.hidden) return { id: row.id, sender: row.sender, text: '', image: null, createdAt: row.created_at, removed: true }
   return {
     id: row.id,
     sender: row.sender,
     text: row.body,
     image: row.image ? `/api/uploads/${row.image}` : null,
+    ...(row.audio && {
+      audio: `/api/uploads/${row.audio}`,
+      audioMs: row.audio_ms ?? 0,
+      wave: [...(row.audio_wave ?? '')].map(Number)
+    }),
     createdAt: row.created_at,
+    ...(row.unsent === 1 && { unsent: true }),
     ...(forAdmin && { kept: row.keep === 1 })
   }
 }
 
-// Messages in one conversation. `after` lets the page ask only for new ones.
-export function listMessages(userId: number, after = 0, forAdmin = false): ChatMessage[] {
-  const rows = useDb()
-    .prepare('SELECT id, sender, body, image, keep, created_at FROM messages WHERE user_id = ? AND id > ? ORDER BY id')
-    .all(userId, after) as unknown as MessageRow[]
+// Messages in one conversation, for the visitor or the admin.
+// `after` lets the page ask only for new ones. `changedSince` also sends back older messages that
+// were unsent or deleted since the page last asked, so an open chat updates without reloading.
+// The time to ask with next is sent in the x-now header.
+export function listMessages(event: H3Event, userId: number, after = 0, forAdmin = false): ChatMessage[] {
+  const hidden = forAdmin ? 'hidden_admin' : 'hidden_user'
+  const changedSince = Number(getQuery(event).changed) || 0
+  setResponseHeader(event, 'x-now', String(Date.now()))
+  const rows = useDb().prepare(`
+    SELECT ${COLUMNS}, ${hidden} AS hidden FROM messages
+    WHERE user_id = ? AND ((id > ? AND ${hidden} = 0) OR (id <= ? AND ? > 0 AND changed_at >= ?))
+    ORDER BY id
+  `).all(userId, after, after, changedSince, changedSince) as unknown as MessageRow[]
   return rows.map(row => toChatMessage(row, forAdmin))
+}
+
+// "Delete for me" hides a message from the person deleting it; the other side still sees it.
+// "Delete for everyone" (Messenger's Unsend) works only on your own messages. It erases the text and
+// picture for good and leaves a small "unsent a message" note in its place for both sides.
+export async function deleteMessage(id: number, by: 'user' | 'admin', userId: number | null, forEveryone: boolean) {
+  const db = useDb()
+  const row = db.prepare('SELECT user_id, sender, image, audio, unsent FROM messages WHERE id = ?').get(id) as
+    { user_id: number, sender: string, image: string | null, audio: string | null, unsent: number } | undefined
+  // A visitor can only touch messages in their own chat.
+  if (!row || (userId !== null && row.user_id !== userId)) throw createError({ statusCode: 404, statusMessage: 'This message is already gone' })
+
+  if (!forEveryone) {
+    db.prepare(`UPDATE messages SET ${by === 'admin' ? 'hidden_admin' : 'hidden_user'} = 1, changed_at = ? WHERE id = ?`).run(Date.now(), id)
+    return
+  }
+  if (row.sender !== by) throw createError({ statusCode: 403, statusMessage: 'You can only delete your own messages for everyone' })
+  if (row.unsent) return
+  db.prepare(`UPDATE messages SET unsent = 1, body = '', image = NULL, audio = NULL, audio_ms = NULL, audio_wave = NULL, keep = 0, changed_at = ? WHERE id = ?`).run(Date.now(), id)
+  for (const file of [row.image, row.audio]) {
+    if (file) await rm(join(uploadsDir, file), { force: true })
+  }
 }
 
 // Marks messages written by `from` as opened by the other side.
@@ -74,7 +129,7 @@ export function seenUpTo(event: H3Event, userId: number, from: 'user' | 'admin')
   setResponseHeader(event, 'x-delivered-up-to', String(row.delivered))
 }
 
-// Reads the form a page sends (text and/or one picture), saves it, and returns the new message.
+// Reads the form a page sends (text and/or one picture, or one voice message), saves it, and returns the new message.
 export async function saveMessageFromForm(event: H3Event, userId: number, sender: 'user' | 'admin') {
   const parts = (await readMultipartFormData(event)) ?? []
   const text = (parts.find(p => p.name === 'text')?.data.toString('utf8') ?? '').trim().slice(0, 4000)
@@ -90,10 +145,26 @@ export async function saveMessageFromForm(event: H3Event, userId: number, sender
     await writeFile(join(uploadsDir, imageName), file.data)
   }
 
-  if (!text && !imageName) throw createError({ statusCode: 400, statusMessage: 'Message is empty' })
+  // A voice message comes with how long it is and its loudness bars, measured while recording.
+  const voice = parts.find(p => p.name === 'audio' && p.data.length > 0)
+  let audioName: string | null = null
+  let audioMs: number | null = null
+  let wave: string | null = null
+  if (voice) {
+    const ext = AUDIO_TYPES[(voice.type ?? '').split(';')[0]!.trim().toLowerCase()]
+    if (!ext) throw createError({ statusCode: 400, statusMessage: 'This phone recorded the voice message in a format we can’t play' })
+    if (voice.data.length > MAX_AUDIO_BYTES) throw createError({ statusCode: 400, statusMessage: 'Voice messages must be under 5 MB' })
+    const ms = Number(parts.find(p => p.name === 'duration')?.data.toString('utf8'))
+    audioMs = Math.round(Math.min(Math.max(Number.isFinite(ms) ? ms : 0, 0), MAX_VOICE_MS + 5000))
+    wave = (parts.find(p => p.name === 'wave')?.data.toString('utf8') ?? '').replace(/[^0-9]/g, '').slice(0, 64)
+    audioName = `${randomUUID()}.${ext}`
+    await writeFile(join(uploadsDir, audioName), voice.data)
+  }
+
+  if (!text && !imageName && !audioName) throw createError({ statusCode: 400, statusMessage: 'Message is empty' })
 
   const row = useDb()
-    .prepare('INSERT INTO messages (user_id, sender, body, image, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id, sender, body, image, keep, created_at')
-    .get(userId, sender, text, imageName, Date.now()) as unknown as MessageRow
+    .prepare(`INSERT INTO messages (user_id, sender, body, image, audio, audio_ms, audio_wave, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}, 0 AS hidden`)
+    .get(userId, sender, audioName ? '' : text, imageName, audioName, audioMs, wave, Date.now()) as unknown as MessageRow
   return toChatMessage(row, sender === 'admin')
 }

@@ -11,7 +11,7 @@ const notice = computed(() => {
   const pictureDays = pictures && messages ? Math.min(pictures, messages) : pictures || messages
   if (!pictureDays) return ''
   const rest = messages ? ` and messages after ${messages} days` : ''
-  return `Pictures are normally erased after ${pictureDays} days${rest}. Save anything you need.`
+  return `Pictures and voice messages are normally erased after ${pictureDays} days${rest}. Save anything you need.`
 })
 
 const settingsOpen = ref(false)
@@ -51,7 +51,7 @@ async function logout() {
       <NotifyBar />
       <ClientOnly><NotifySettings v-model="settingsOpen" /></ClientOnly>
       <p v-if="notice" class="border-b border-slate-100 bg-white px-4 py-2 text-balance text-center text-xs text-slate-500">{{ notice }}</p>
-      <ChatThread url="/api/messages" me="user" empty-title="Say hello" empty-text="Only you and the admin can see this chat." />
+      <ChatThread url="/api/messages" me="user" other-name="Admin" empty-title="Say hello" empty-text="Only you and the admin can see this chat." />
     </div>
   </div>
 </template>

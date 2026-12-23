@@ -129,7 +129,7 @@ async function logout() {
             </div>
           </div>
           <!-- The key gives each person their own box, so a half-written reply can never go to someone else. -->
-          <ChatThread :key="selected.userId" :url="threadUrl" me="admin" />
+          <ChatThread :key="selected.userId" :url="threadUrl" me="admin" :other-name="selected.name" />
         </template>
         <div v-else class="flex flex-1 items-center justify-center chat-backdrop text-sm text-slate-500">
           Pick a conversation on the left.

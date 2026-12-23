@@ -76,7 +76,8 @@ export async function sendToDevices(event: H3Event, userId: number, note: { titl
 }
 
 // What a notification says about a message, like Messenger: the text itself, cut short, or "📷 Photo".
-export function messagePreview(message: { text?: string, body?: string, image?: string | null }) {
+export function messagePreview(message: { text?: string, body?: string, image?: string | null, audio?: string | null }) {
+  if (message.audio) return '🎤 Voice message'
   const text = (message.text ?? message.body ?? '').replace(/\s+/g, ' ').trim()
   const short = text.length > 120 ? `${text.slice(0, 117)}…` : text
   if (message.image) return short ? `📷 ${short}` : '📷 Photo'

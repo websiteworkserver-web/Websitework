@@ -12,17 +12,26 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
   const { playDing } = useSound()
   let timer: ReturnType<typeof setInterval> | undefined
   let loaded = false // true after the first load, so old messages don't ding
+  let changedSince = 0 // server time of the last check, to catch messages unsent or deleted since then
+  let highestId = 0 // newest message we've had, even if it was deleted since
 
-  const lastId = () => messages.value.at(-1)?.id ?? 0
+  const lastId = () => Math.max(highestId, messages.value.at(-1)?.id ?? 0)
 
   function add(list: ChatMessage[], fromPoll = false) {
-    const known = new Set(messages.value.map(m => m.id))
-    const fresh = list.filter(m => !known.has(m.id))
-    if (!fresh.length) return
+    const byId = new Map(list.map(m => [m.id, m]))
+    // Messages we already show may come back unsent, or deleted for us.
+    const updated = messages.value.flatMap((m) => {
+      const change = byId.get(m.id)
+      byId.delete(m.id)
+      if (!change) return [m]
+      return change.removed ? [] : [change]
+    })
+    const fresh = [...byId.values()].filter(m => !m.removed)
+    for (const m of list) highestId = Math.max(highestId, m.id)
     // Ding for a new message from the other side (not on first load, not for our own).
     const mine = session.user.value?.role === 'admin' ? 'admin' : 'user'
-    if (fromPoll && loaded && fresh.some(m => m.sender !== mine)) playDing()
-    messages.value = [...messages.value, ...fresh]
+    if (fromPoll && loaded && fresh.some(m => m.sender !== mine && !m.unsent)) playDing()
+    messages.value = fresh.length ? [...updated, ...fresh].sort((a, b) => a.id - b.id) : updated
   }
 
   // Answers that arrive after the admin has switched to another person are thrown away,
@@ -33,9 +42,10 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     const u = toValue(url)
     if (!u) return
     try {
-      const res = await $fetch.raw<ChatMessage[]>(u, { query: { after: lastId() } })
+      const res = await $fetch.raw<ChatMessage[]>(u, { query: { after: lastId(), changed: changedSince } })
       if (!stillOpen(u)) return
       add(res._data ?? [], true)
+      changedSince = Number(res.headers.get('x-now')) || changedSince
       seenUpTo.value = Number(res.headers.get('x-seen-up-to')) || 0
       deliveredUpTo.value = Number(res.headers.get('x-delivered-up-to')) || 0
       otherTyping.value = res.headers.get('x-typing') === '1'
@@ -74,6 +84,18 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     if (stillOpen(u)) add([sent])
   }
 
+  async function sendVoice(blob: Blob, ms: number, wave: number[]) {
+    const u = toValue(url)
+    if (!u) return
+    const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm'
+    const form = new FormData()
+    form.append('audio', blob, `voice.${ext}`)
+    form.append('duration', String(ms))
+    form.append('wave', wave.join(''))
+    const sent = await $fetch<ChatMessage>(u, { method: 'POST', body: form })
+    if (stillOpen(u)) add([sent])
+  }
+
   // Admin only: a kept message is never erased.
   async function toggleKeep(message: ChatMessage) {
     const { kept } = await $fetch<{ kept: boolean }>(`/api/admin/messages/${message.id}/keep`, {
@@ -81,6 +103,22 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
       body: { kept: !message.kept }
     })
     messages.value = messages.value.map(m => m.id === message.id ? { ...m, kept } : m)
+  }
+
+  // "Delete for me" (forEveryone false) or "Delete for everyone". The screen changes at once;
+  // if the server says no, the message comes back.
+  async function remove(message: ChatMessage, forEveryone: boolean) {
+    const before = messages.value
+    messages.value = forEveryone
+      ? before.map(m => m.id === message.id ? { ...m, text: '', image: null, audio: null, unsent: true, kept: false } : m)
+      : before.filter(m => m.id !== message.id)
+    const base = session.user.value?.role === 'admin' ? '/api/admin/messages' : '/api/messages'
+    try {
+      await $fetch(`${base}/${message.id}`, { method: 'DELETE', query: forEveryone ? { for: 'everyone' } : {} })
+    } catch (err) {
+      messages.value = before
+      throw err
+    }
   }
 
   // Start again whenever the conversation changes (admin clicking another person).
@@ -91,6 +129,8 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     deliveredUpTo.value = 0
     otherTyping.value = false
     loaded = false
+    changedSince = 0
+    highestId = 0
     if (!u) return
     loading.value = true
     if (import.meta.server) return // messages load in the browser, which has the login cookie
@@ -103,5 +143,5 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
 
   onBeforeUnmount(() => clearInterval(timer))
 
-  return { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, toggleKeep }
+  return { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove }
 }
