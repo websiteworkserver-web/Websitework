@@ -50,7 +50,8 @@ async function loadInbox() {
     const before = new Map(conversations.value.map(c => [c.userId, c.unread]))
     if (!firstLoad && list.some(c => c.unread > (before.get(c.userId) ?? 0))) playDing()
     firstLoad = false
-    conversations.value = list
+    // Only redraw the inbox when something in it changed.
+    if (JSON.stringify(list) !== JSON.stringify(conversations.value)) conversations.value = list
   } catch {
     // try again on the next tick
   }

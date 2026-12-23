@@ -16,6 +16,7 @@ const { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, s
 const status = computed(() => {
   const last = messages.value.at(-1)
   if (!last || last.sender !== props.me) return ''
+  if (last.pending) return 'Sending'
   if (last.id <= seenUpTo.value) return 'Seen'
   return last.id <= deliveredUpTo.value ? 'Delivered' : 'Sent'
 })
@@ -66,6 +67,17 @@ onBeforeUnmount(() => pictures.value.forEach(p => URL.revokeObjectURL(p.preview)
 async function submit() {
   const words = text.value.trim()
   if (sending.value || (!words && !pictures.value.length)) return
+  // Words only: the bubble shows at once and the box is free for the next message right away.
+  if (!pictures.value.length) {
+    error.value = ''
+    text.value = ''
+    atBottom.value = true
+    send(words, null).catch((err) => {
+      error.value = `${errorText(err).replace(/\.$/, '')}. Press send to try again.`
+      text.value = text.value ? `${words}\n${text.value}` : words
+    })
+    return
+  }
   sending.value = true
   error.value = ''
   text.value = ''
@@ -111,6 +123,7 @@ let longPressed = false // so letting go after a long press doesn't also open th
 
 function openMenu(m: ChatMessage) {
   cancelPress()
+  if (m.pending) return // still on its way: nothing to delete yet
   error.value = ''
   menuFor.value = m
 }
@@ -247,7 +260,7 @@ const blocks = computed(() => {
       block.items.push(m)
     } else {
       if (block && follows) block.last = false
-      result.push({ key: m.id, day: newDay ? formatDay(m.createdAt) : '', mine: m.sender === props.me, last: true, items: [m] })
+      result.push({ key: m.key ?? m.id, day: newDay ? formatDay(m.createdAt) : '', mine: m.sender === props.me, last: true, items: [m] })
     }
     before = m
   }
@@ -358,7 +371,7 @@ watch(() => messages.value.length, async () => {
             <template v-else>
               <div
                 v-for="m in b.items"
-                :key="m.id"
+                :key="m.key ?? m.id"
                 class="group flex max-w-[85%] items-center gap-1 sm:max-w-[70%]"
                 :class="b.mine ? 'flex-row' : 'flex-row-reverse'"
               >
@@ -396,7 +409,8 @@ watch(() => messages.value.length, async () => {
                 @contextmenu.prevent="openMenu(m)"
                 :class="[
                   b.mine ? 'bg-blue-600 text-white shadow-sm shadow-blue-900/15' : 'bg-white text-slate-800 shadow-sm shadow-slate-900/10',
-                  b.last && (b.mine ? 'rounded-br-md' : 'rounded-bl-md')
+                  b.last && (b.mine ? 'rounded-br-md' : 'rounded-bl-md'),
+                  m.pending && 'opacity-70'
                 ]"
               >
                 <button v-if="m.image" type="button" class="block w-full" aria-label="Open picture" @click="openPicture(m.image)">
@@ -426,7 +440,7 @@ watch(() => messages.value.length, async () => {
           </div>
         </template>
         <p v-if="status" class="-mt-2 mb-2 px-1 text-right text-[11px] font-medium" :class="status === 'Seen' ? 'text-blue-700' : 'text-slate-500'" aria-live="polite">
-          {{ { Seen: 'Seen', Delivered: 'Delivered ✓✓', Sent: 'Sent ✓' }[status] }}
+          {{ { Seen: 'Seen', Delivered: 'Delivered ✓✓', Sent: 'Sent ✓', Sending: 'Sending…' }[status] }}
         </p>
         <!-- The other side is typing, like Messenger -->
         <div v-if="otherTyping" class="mb-3 flex animate-arrive justify-start" role="status" aria-label="Typing">

@@ -18,13 +18,15 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
   const lastId = () => Math.max(highestId, messages.value.at(-1)?.id ?? 0)
 
   function add(list: ChatMessage[], fromPoll = false) {
+    // Nothing new: leave the list as it is, so the screen doesn't redraw every 2 seconds.
+    if (!list.length) return
     const byId = new Map(list.map(m => [m.id, m]))
     // Messages we already show may come back unsent, or deleted for us.
     const updated = messages.value.flatMap((m) => {
       const change = byId.get(m.id)
       byId.delete(m.id)
       if (!change) return [m]
-      return change.removed ? [] : [change]
+      return change.removed ? [] : [m.key && !change.key ? { ...change, key: m.key } : change]
     })
     const fresh = [...byId.values()].filter(m => !m.removed)
     for (const m of list) highestId = Math.max(highestId, m.id)
@@ -73,7 +75,39 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     $fetch(u.replace(/messages$/, 'typing'), { method: 'POST', body: { typing: active } }).catch(() => {})
   }
 
+  // Words-only messages show at once, before the server has them, like Messenger.
+  // They go one after another so they arrive in the order they were typed.
+  const pending = ref<ChatMessage[]>([])
+  let queue: Promise<unknown> = Promise.resolve()
+  let nextKey = -1
+
+  function sendText(text: string) {
+    lastTypingSent = 0
+    const u = toValue(url)
+    if (!u) return Promise.resolve()
+    const mine = session.user.value?.role === 'admin' ? 'admin' : 'user'
+    const key = nextKey--
+    const temp: ChatMessage = { id: key, key, sender: mine, text, image: null, createdAt: Date.now(), pending: true }
+    pending.value = [...pending.value, temp]
+    const done = queue.then(async () => {
+      try {
+        const form = new FormData()
+        form.append('text', text)
+        const sent = await $fetch<ChatMessage>(u, { method: 'POST', body: form })
+        if (stillOpen(u)) add([{ ...sent, key }])
+      } finally {
+        pending.value = pending.value.filter(m => m.key !== key)
+      }
+    })
+    queue = done.catch(() => {})
+    return done
+  }
+
+  // What the screen shows: what the server has, then what is still on its way.
+  const shown = computed(() => pending.value.length ? [...messages.value, ...pending.value] : messages.value)
+
   async function send(text: string, image: File | null) {
+    if (!image) return sendText(text)
     lastTypingSent = 0 // the server stops "typing…" when the message arrives
     const u = toValue(url)
     if (!u) return
@@ -125,6 +159,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
   watch(() => toValue(url), async (u) => {
     clearInterval(timer)
     messages.value = []
+    pending.value = []
     seenUpTo.value = 0
     deliveredUpTo.value = 0
     otherTyping.value = false
@@ -143,5 +178,5 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
 
   onBeforeUnmount(() => clearInterval(timer))
 
-  return { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove }
+  return { messages: shown, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove }
 }

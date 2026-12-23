@@ -10,6 +10,8 @@ export interface ChatMessage {
   kept?: boolean // true if it is never erased (only the admin is told)
   unsent?: boolean // the sender deleted it for everyone: show "unsent a message" instead
   removed?: boolean // the reader deleted it for themselves: take it off the screen
+  pending?: boolean // only in the browser: shown at once while it is still on its way to the server
+  key?: number // only in the browser: keeps the bubble the same on screen when the sent copy replaces the pending one
 }
 
 // Someone who forgot their password
