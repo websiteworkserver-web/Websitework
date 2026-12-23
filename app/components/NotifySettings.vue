@@ -5,7 +5,7 @@
 const open = defineModel<boolean>({ default: false })
 
 const route = useRoute()
-const { state, error, turnOn } = useNotifications()
+const { state, error, turnOn, reset } = useNotifications()
 const { soundOn, setSound } = useSound()
 const { browser, canInstall } = useInstallApp()
 const popup = usePopup()
@@ -44,6 +44,24 @@ async function sendTest() {
     else testResult.value = `Sent. It should pop up in a few seconds${sent > 1 ? ` on ${sent} devices` : ''}.`
   } catch {
     testResult.value = 'Couldn’t reach the server. Try again.'
+  } finally {
+    busy.value = false
+  }
+}
+
+const details = ref<Awaited<ReturnType<typeof notifyDetails>>>([])
+async function loadDetails() {
+  details.value = await notifyDetails().catch(() => [])
+}
+watch(open, (o) => { if (o) loadDetails() })
+
+async function onReset() {
+  busy.value = true
+  testResult.value = ''
+  try {
+    await reset()
+    await loadDetails()
+    if (state.value === 'on') testResult.value = 'Reset done. Now tap “Send me a test notification”.'
   } finally {
     busy.value = false
   }
@@ -157,6 +175,26 @@ const phoneSteps = computed(() => {
           >
           <span class="relative h-7 w-12 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-blue-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 after:absolute after:left-1 after:top-1 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" />
         </label>
+
+        <!-- What this device reports, to spot problems -->
+        <details class="mt-3 rounded-xl border border-slate-200 p-4">
+          <summary class="cursor-pointer font-medium text-slate-900">Not getting notifications?</summary>
+          <dl class="mt-3 space-y-1.5 text-sm">
+            <div v-for="row in details" :key="row.label" class="flex justify-between gap-3">
+              <dt class="text-slate-500">{{ row.label }}</dt>
+              <dd class="font-medium" :class="row.ok ? 'text-emerald-700' : 'text-red-600'">{{ row.value }}</dd>
+            </div>
+          </dl>
+          <p class="mt-3 text-sm text-slate-500">Anything in red is the problem. Reset gives this device a fresh start.</p>
+          <button
+            type="button"
+            :disabled="busy"
+            class="mt-3 w-full rounded-xl border border-slate-300 py-2.5 font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+            @click="onReset"
+          >
+            {{ busy ? 'Please wait…' : 'Reset notifications on this device' }}
+          </button>
+        </details>
 
         <!-- Phone settings -->
         <details class="mt-3 rounded-xl border border-slate-200 p-4">

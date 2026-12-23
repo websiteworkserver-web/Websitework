@@ -113,7 +113,51 @@ export function useNotifications() {
     }
   }
 
-  return { state: readonly(state), error: readonly(error), turnOn }
+  // Starts this device over: drops its old notification address and makes a fresh one.
+  // Fixes a phone that says notifications are on but never gets them.
+  async function reset() {
+    error.value = ''
+    try {
+      const registration = await navigator.serviceWorker.getRegistration()
+      const old = await registration?.pushManager.getSubscription()
+      if (old) {
+        await $fetch('/api/push/device', { method: 'DELETE', body: { endpoint: old.endpoint } }).catch(() => {})
+        await old.unsubscribe()
+      }
+      await registration?.update().catch(() => {}) // also pick up the newest background script
+    } catch {
+      // carry on and make a new one anyway
+    }
+    await turnOn()
+  }
+
+  return { state: readonly(state), error: readonly(error), turnOn, reset }
+}
+
+// What this device reports, shown under "Details" so problems can be spotted.
+export async function notifyDetails() {
+  const rows: { label: string, value: string, ok: boolean }[] = []
+  const installed = window.matchMedia('(display-mode: standalone)').matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true
+  rows.push({ label: 'Opened as', value: installed ? 'Installed app' : 'Browser', ok: true })
+  if (!supported()) {
+    rows.push({ label: 'Notifications', value: 'Not supported here', ok: false })
+    return rows
+  }
+  const permission = Notification.permission
+  rows.push({ label: 'Permission', value: { granted: 'Allowed', denied: 'Blocked', default: 'Not asked yet' }[permission], ok: permission === 'granted' })
+  const registration = await navigator.serviceWorker.getRegistration()
+  rows.push({ label: 'Background worker', value: registration?.active ? 'Running' : 'Missing', ok: !!registration?.active })
+  const device = await registration?.pushManager.getSubscription()
+  rows.push({ label: 'Push address', value: device ? 'Yes' : 'None', ok: !!device })
+  try {
+    const { saved, devices } = await $fetch<{ saved: boolean, devices: number }>('/api/push/check', { method: 'POST', body: { endpoint: device?.endpoint ?? '' } })
+    rows.push({ label: 'Saved on server', value: saved ? 'Yes' : 'No', ok: saved })
+    rows.push({ label: 'Your devices with notifications', value: String(devices), ok: devices > 0 })
+  } catch {
+    rows.push({ label: 'Saved on server', value: 'Couldn’t check', ok: false })
+  }
+  return rows
 }
 
 // How to un-block notifications, for the browser this is.
