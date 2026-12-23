@@ -20,6 +20,7 @@ export default defineEventHandler(async (event) => {
     name: r.name,
     lastText: (r.lastSender === 'admin' ? 'You: ' : '') + (r.lastText || (r.lastImage ? '📷 Photo' : '')),
     lastAt: r.lastAt,
-    unread: r.unread
+    unread: r.unread,
+    typing: isTyping(r.userId, 'user')
   })) satisfies Conversation[]
 })

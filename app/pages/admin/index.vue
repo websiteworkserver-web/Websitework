@@ -108,7 +108,8 @@ async function logout() {
                 <span class="ml-auto shrink-0 text-xs text-slate-500">{{ formatShort(c.lastAt) }}</span>
               </div>
               <div class="flex items-center gap-2">
-                <span class="truncate text-sm" :class="c.unread ? 'font-medium text-slate-800' : 'text-slate-500'">{{ c.lastText }}</span>
+                <span v-if="c.typing" class="truncate text-sm font-medium text-blue-600">typing…</span>
+                <span v-else class="truncate text-sm" :class="c.unread ? 'font-medium text-slate-800' : 'text-slate-500'">{{ c.lastText }}</span>
                 <span v-if="c.unread" class="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 px-1.5 text-[11px] font-semibold text-white">{{ c.unread }}</span>
               </div>
             </div>

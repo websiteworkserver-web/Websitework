@@ -11,8 +11,11 @@ export function setTyping(userId: number, side: 'user' | 'admin', typing: boolea
   if (typingAt.size > 5000) typingAt.clear() // keep memory small
 }
 
+export function isTyping(userId: number, side: 'user' | 'admin') {
+  return Date.now() - (typingAt.get(`${userId}:${side}`) ?? 0) < SHOWS_FOR_MS
+}
+
 // Tells the page (in a header) whether the other side is typing.
 export function sendTypingHeader(event: H3Event, userId: number, side: 'user' | 'admin') {
-  const at = typingAt.get(`${userId}:${side}`) ?? 0
-  setResponseHeader(event, 'x-typing', Date.now() - at < SHOWS_FOR_MS ? '1' : '0')
+  setResponseHeader(event, 'x-typing', isTyping(userId, side) ? '1' : '0')
 }

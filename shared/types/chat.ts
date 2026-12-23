@@ -20,4 +20,5 @@ export interface Conversation {
   lastText: string
   lastAt: number
   unread: number // messages from this user the admin has not opened yet
+  typing: boolean // this visitor is typing right now
 }
