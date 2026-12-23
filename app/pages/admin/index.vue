@@ -9,11 +9,29 @@ const conversations = ref<Conversation[]>([])
 const selectedId = ref<number | null>(null)
 const search = ref('')
 
+// Filters above the list, like Messenger: everyone, or only unread.
+type Filter = 'all' | 'unread'
+const filter = ref<Filter>('all')
+const filters = computed(() => [
+  { id: 'all' as const, label: 'All', count: 0 },
+  { id: 'unread' as const, label: 'Unread', count: conversations.value.filter(c => c.unread).length }
+])
+const emptyFilterText: Record<Filter, string> = {
+  all: 'Nobody matches that name.',
+  unread: 'No unread messages. You’re all caught up.'
+}
+
 const selected = computed(() => conversations.value.find(c => c.userId === selectedId.value) ?? null)
 const threadUrl = computed(() => selectedId.value ? `/api/admin/conversations/${selectedId.value}/messages` : null)
 const shown = computed(() => {
   const q = search.value.trim().toLowerCase()
-  return q ? conversations.value.filter(c => c.name.toLowerCase().includes(q)) : conversations.value
+  return conversations.value.filter((c) => {
+    if (q && !c.name.toLowerCase().includes(q)) return false
+    // The open chat stays in the list, so it doesn't vanish the moment it's read or answered.
+    if (c.userId === selectedId.value) return true
+    if (filter.value === 'unread') return c.unread > 0
+    return true
+  })
 })
 const totalUnread = computed(() => conversations.value.reduce((n, c) => n + c.unread, 0))
 
@@ -89,10 +107,32 @@ async function logout() {
             placeholder="Search people…"
             class="w-full rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-base outline-none focus:border-blue-400 focus:bg-white"
           >
+          <div class="mt-3 flex gap-2 overflow-x-auto" role="tablist" aria-label="Filter conversations">
+            <button
+              v-for="f in filters"
+              :key="f.id"
+              type="button"
+              role="tab"
+              :aria-selected="filter === f.id"
+              class="flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition"
+              :class="filter === f.id ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+              @click="filter = f.id"
+            >
+              {{ f.label }}
+              <span
+                v-if="f.count"
+                class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold"
+                :class="filter === f.id ? 'bg-white text-blue-700' : 'bg-blue-600 text-white'"
+              >{{ f.count }}</span>
+            </button>
+          </div>
         </div>
         <div class="flex-1 space-y-0.5 overflow-y-auto p-2">
           <p v-if="!conversations.length" class="p-6 text-center text-sm text-slate-500">
             No messages yet. When someone writes, they'll show up here.
+          </p>
+          <p v-else-if="!shown.length" class="p-6 text-center text-sm text-slate-500">
+            {{ search.trim() ? 'Nobody matches that name.' : emptyFilterText[filter] }}
           </p>
           <button
             v-for="c in shown"
