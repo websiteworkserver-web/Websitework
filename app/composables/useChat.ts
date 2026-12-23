@@ -5,6 +5,7 @@ import type { ChatMessage } from '#shared/types/chat'
 export function useChat(url: MaybeRefOrGetter<string | null>) {
   const messages = ref<ChatMessage[]>([])
   const loading = ref(false)
+  const seenUpTo = ref(0) // the other side has opened our messages up to this id
   const session = useUserSession()
   const { playDing } = useSound()
   let timer: ReturnType<typeof setInterval> | undefined
@@ -30,8 +31,10 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     const u = toValue(url)
     if (!u) return
     try {
-      const list = await $fetch<ChatMessage[]>(u, { query: { after: lastId() } })
-      if (stillOpen(u)) add(list, true)
+      const res = await $fetch.raw<ChatMessage[]>(u, { query: { after: lastId() } })
+      if (!stillOpen(u)) return
+      add(res._data ?? [], true)
+      seenUpTo.value = Number(res.headers.get('x-seen-up-to')) || 0
     } catch (err) {
       const status = (err as { status?: number }).status
       if (status === 401 || status === 403) {
@@ -67,6 +70,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
   watch(() => toValue(url), async (u) => {
     clearInterval(timer)
     messages.value = []
+    seenUpTo.value = 0
     loaded = false
     if (!u) return
     loading.value = true
@@ -80,5 +84,5 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
 
   onBeforeUnmount(() => clearInterval(timer))
 
-  return { messages, loading, send, toggleKeep }
+  return { messages, loading, seenUpTo, send, toggleKeep }
 }

@@ -57,6 +57,15 @@ function checkDailyPictures(event: H3Event, userId: number) {
   }
 }
 
+// The newest message from `from` that the other side has opened (0 if none).
+// Sent to the page in a header, so it can show "Seen" under the last message.
+export function seenUpTo(event: H3Event, userId: number, from: 'user' | 'admin') {
+  const { id } = useDb()
+    .prepare('SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE user_id = ? AND sender = ? AND seen = 1')
+    .get(userId, from) as { id: number }
+  setResponseHeader(event, 'x-seen-up-to', String(id))
+}
+
 // Reads the form a page sends (text and/or one picture), saves it, and returns the new message.
 export async function saveMessageFromForm(event: H3Event, userId: number, sender: 'user' | 'admin') {
   const parts = (await readMultipartFormData(event)) ?? []

@@ -3,5 +3,6 @@ export default defineEventHandler(async (event) => {
   const user = await requireChatUser(event)
   const after = Number(getQuery(event).after) || 0
   markSeen(user.id, 'admin')
+  seenUpTo(event, user.id, 'user')
   return listMessages(user.id, after)
 })

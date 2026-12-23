@@ -9,7 +9,14 @@ const props = defineProps<{
   emptyText?: string
 }>()
 
-const { messages, loading, send, toggleKeep } = useChat(() => props.url)
+const { messages, loading, seenUpTo, send, toggleKeep } = useChat(() => props.url)
+
+// Like Messenger: under your last message, "Sent" until the other side opens the chat, then "Seen".
+const status = computed(() => {
+  const last = messages.value.at(-1)
+  if (!last || last.sender !== props.me) return ''
+  return last.id <= seenUpTo.value ? 'Seen' : 'Sent'
+})
 
 const text = ref('')
 const pictures = ref<{ file: File, preview: string }[]>([])
@@ -236,6 +243,9 @@ watch(() => messages.value.length, async () => {
             </template>
           </div>
         </template>
+        <p v-if="status" class="-mt-2 mb-2 px-1 text-right text-[11px] font-medium" :class="status === 'Seen' ? 'text-blue-700' : 'text-slate-500'" aria-live="polite">
+          {{ status === 'Seen' ? 'Seen' : 'Sent ✓' }}
+        </p>
       </div>
     </div>
 
