@@ -6,7 +6,12 @@ definePageMeta({ middleware: 'admin' })
 
 const { clear } = useUserSession()
 const conversations = ref<Conversation[]>([])
-const selectedId = ref<number | null>(null)
+// The open chat lives in the address (/admin?chat=5), like a page of its own.
+// So the phone's Back button closes the chat and returns to the list, instead of leaving the app.
+const route = useRoute()
+const router = useRouter()
+const selectedId = computed(() => Number(route.query.chat) || null)
+let openedHere = false // true if we added the chat to the history, so Back can take it off again
 const search = ref('')
 
 // Filters above the list, like Messenger: everyone, or only unread.
@@ -51,8 +56,27 @@ async function loadInbox() {
   }
 }
 
+watch(selectedId, (id) => { if (!id) openedHere = false })
+
+function closeChat() {
+  if (openedHere) {
+    openedHere = false
+    router.back()
+  } else {
+    router.replace({ query: { ...route.query, chat: undefined } })
+  }
+}
+
 function open(id: number) {
-  selectedId.value = id
+  if (selectedId.value !== id) {
+    const to = { query: { ...route.query, chat: String(id) } }
+    // From the list: a new step in history. Switching chats on a computer: replace it, so Back still goes to the list.
+    if (selectedId.value) router.replace(to)
+    else {
+      router.push(to)
+      openedHere = true
+    }
+  }
   const c = conversations.value.find(c => c.userId === id)
   if (c) c.unread = 0
 }
@@ -161,7 +185,7 @@ async function logout() {
       <section class="min-w-0 flex-1 flex-col bg-white md:flex" :class="selectedId ? 'flex' : 'hidden'">
         <template v-if="selected">
           <div class="flex items-center gap-3 border-b border-slate-200 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-3">
-            <button class="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-blue-600 hover:bg-blue-50 md:hidden" aria-label="Back" @click="selectedId = null">←</button>
+            <button class="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-blue-600 hover:bg-blue-50 md:hidden" aria-label="Back" @click="closeChat">←</button>
             <Avatar :name="selected.name" />
             <div>
               <p class="font-semibold leading-tight">{{ selected.name }}</p>
