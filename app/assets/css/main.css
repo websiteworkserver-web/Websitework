@@ -22,6 +22,13 @@ body { @apply bg-slate-100 text-slate-900 antialiased; -webkit-tap-highlight-col
     #f1f5fc;
 }
 
+/* The three dots of "typing…" */
+.typing-dot { animation: typing-bounce 1.2s infinite ease-in-out; }
+@keyframes typing-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }

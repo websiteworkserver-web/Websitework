@@ -9,7 +9,7 @@ const props = defineProps<{
   emptyText?: string
 }>()
 
-const { messages, loading, seenUpTo, deliveredUpTo, send, toggleKeep } = useChat(() => props.url)
+const { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, toggleKeep } = useChat(() => props.url)
 
 // Like WhatsApp: under your last message, "Sent", then "Delivered" once it reaches their phone, then "Seen".
 const status = computed(() => {
@@ -20,6 +20,9 @@ const status = computed(() => {
 })
 
 const text = ref('')
+// "typing…" for the other side: on while there's text in the box, off when it's cleared or the page closes.
+watch(text, t => typing(!!t.trim()))
+onBeforeUnmount(() => typing(false))
 const pictures = ref<{ file: File, preview: string }[]>([])
 const sending = ref(false)
 const progress = ref('')
@@ -247,6 +250,12 @@ watch(() => messages.value.length, async () => {
         <p v-if="status" class="-mt-2 mb-2 px-1 text-right text-[11px] font-medium" :class="status === 'Seen' ? 'text-blue-700' : 'text-slate-500'" aria-live="polite">
           {{ { Seen: 'Seen', Delivered: 'Delivered ✓✓', Sent: 'Sent ✓' }[status] }}
         </p>
+        <!-- The other side is typing, like Messenger -->
+        <div v-if="otherTyping" class="mb-3 flex animate-arrive justify-start" role="status" aria-label="Typing">
+          <div class="flex items-center gap-1 rounded-[20px] rounded-bl-md bg-white px-4 py-3.5 shadow-sm shadow-slate-900/10">
+            <span v-for="i in 3" :key="i" class="typing-dot h-2 w-2 rounded-full bg-slate-400" :style="{ animationDelay: `${(i - 1) * 0.15}s` }" />
+          </div>
+        </div>
       </div>
     </div>
 

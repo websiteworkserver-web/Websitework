@@ -5,5 +5,6 @@ export default defineEventHandler(async (event) => {
   const after = Number(getQuery(event).after) || 0
   markSeen(userId, 'user')
   seenUpTo(event, userId, 'admin')
+  sendTypingHeader(event, userId, 'user')
   return listMessages(userId, after, true)
 })

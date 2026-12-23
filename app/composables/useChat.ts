@@ -7,6 +7,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
   const loading = ref(false)
   const seenUpTo = ref(0) // the other side has opened our messages up to this id
   const deliveredUpTo = ref(0) // ...and their phone has received them up to this id
+  const otherTyping = ref(false) // the other side is typing right now
   const session = useUserSession()
   const { playDing } = useSound()
   let timer: ReturnType<typeof setInterval> | undefined
@@ -37,6 +38,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
       add(res._data ?? [], true)
       seenUpTo.value = Number(res.headers.get('x-seen-up-to')) || 0
       deliveredUpTo.value = Number(res.headers.get('x-delivered-up-to')) || 0
+      otherTyping.value = res.headers.get('x-typing') === '1'
     } catch (err) {
       const status = (err as { status?: number }).status
       if (status === 401 || status === 403) {
@@ -49,7 +51,20 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     }
   }
 
+  // Tells the other side we're typing. Sent at most every 3 seconds while typing, and once when we stop.
+  let lastTypingSent = 0
+  function typing(active: boolean) {
+    const u = toValue(url)
+    if (!u) return
+    const now = Date.now()
+    if (active && now - lastTypingSent < 3000) return
+    if (!active && !lastTypingSent) return
+    lastTypingSent = active ? now : 0
+    $fetch(u.replace(/messages$/, 'typing'), { method: 'POST', body: { typing: active } }).catch(() => {})
+  }
+
   async function send(text: string, image: File | null) {
+    lastTypingSent = 0 // the server stops "typing…" when the message arrives
     const u = toValue(url)
     if (!u) return
     const form = new FormData()
@@ -74,6 +89,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     messages.value = []
     seenUpTo.value = 0
     deliveredUpTo.value = 0
+    otherTyping.value = false
     loaded = false
     if (!u) return
     loading.value = true
@@ -87,5 +103,5 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
 
   onBeforeUnmount(() => clearInterval(timer))
 
-  return { messages, loading, seenUpTo, deliveredUpTo, send, toggleKeep }
+  return { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, toggleKeep }
 }
