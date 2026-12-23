@@ -49,6 +49,7 @@ onBeforeUnmount(() => clearInterval(timer))
 useHead(() => ({ title: totalUnread.value ? `(${totalUnread.value}) Admin inbox` : 'Admin inbox' }))
 
 const settingsOpen = ref(false)
+useClearOnOpen()
 
 async function logout() {
   await stopNotifications()

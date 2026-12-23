@@ -15,6 +15,7 @@ const notice = computed(() => {
 })
 
 const settingsOpen = ref(false)
+useClearOnOpen()
 
 async function logout() {
   await stopNotifications()

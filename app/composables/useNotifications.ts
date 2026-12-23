@@ -140,3 +140,18 @@ export async function stopNotifications() {
   }
   state.value = 'hidden'
 }
+
+// When the chat is on screen, clear its notifications and the number on the app icon (like Messenger).
+export function useClearOnOpen() {
+  if (import.meta.server) return
+  function clear() {
+    if (document.visibilityState !== 'visible' || !('serviceWorker' in navigator)) return
+    navigator.serviceWorker.ready.then(r => r.active?.postMessage('chat-opened')).catch(() => {})
+    if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {})
+  }
+  onMounted(() => {
+    clear()
+    document.addEventListener('visibilitychange', clear)
+  })
+  onBeforeUnmount(() => document.removeEventListener('visibilitychange', clear))
+}

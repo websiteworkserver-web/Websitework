@@ -24,6 +24,24 @@ self.addEventListener('push', (event) => {
       renotify: true,
       data: { url: note.url }
     })
+    await updateBadge()
+  })())
+})
+
+// The number on the app icon, like Messenger: how many notifications are waiting.
+async function updateBadge() {
+  if (!('setAppBadge' in navigator)) return
+  const waiting = (await self.registration.getNotifications()).length
+  if (waiting) await navigator.setAppBadge(waiting).catch(() => {})
+  else await navigator.clearAppBadge().catch(() => {})
+}
+
+// The page tells us when the chat is open: clear its notifications and the badge.
+self.addEventListener('message', (event) => {
+  if (event.data !== 'chat-opened') return
+  event.waitUntil((async () => {
+    for (const n of await self.registration.getNotifications()) n.close()
+    await updateBadge()
   })())
 })
 
@@ -31,6 +49,7 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const url = event.notification.data.url
   event.waitUntil((async () => {
+    await updateBadge()
     const windows = await self.clients.matchAll({ type: 'window' })
     const open = windows.find(w => new URL(w.url).pathname === url)
     if (open) await open.focus()
