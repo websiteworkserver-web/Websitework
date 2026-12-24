@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A visitor's conversation with the admin.
+// A visitor's conversation with the admin, who visitors know as Kylie.
 definePageMeta({ middleware: 'visitor' })
 
 const { user, clear } = useUserSession()
@@ -31,11 +31,11 @@ async function logout() {
     <div class="flex w-full max-w-2xl flex-col overflow-hidden bg-white sm:rounded-3xl sm:shadow-2xl sm:shadow-blue-950/15">
       <header class="flex items-center gap-3 bg-blue-600 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
         <div class="relative">
-          <div class="flex h-11 w-11 items-center justify-center rounded-full bg-white/20 font-semibold">A</div>
+          <div class="flex h-11 w-11 items-center justify-center rounded-full bg-white/20 font-semibold">K</div>
           <span class="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-blue-600" />
         </div>
         <div class="min-w-0 flex-1">
-          <p class="font-semibold leading-tight">Admin</p>
+          <p class="font-semibold leading-tight">Kylie</p>
           <p class="truncate text-xs text-blue-100">Chatting as {{ user?.name }}</p>
         </div>
         <button class="flex items-center gap-1.5 rounded-full bg-white/15 p-2.5 text-sm font-medium text-white hover:bg-white/25 sm:px-3.5 sm:py-2" aria-label="Invite a friend" @click="inviteOpen = true">
@@ -57,7 +57,7 @@ async function logout() {
       <ClientOnly><NotifySettings v-model="settingsOpen" /></ClientOnly>
       <ClientOnly><InviteFriend v-model="inviteOpen" /></ClientOnly>
       <p v-if="notice" class="border-b border-slate-100 bg-white px-4 py-2 text-balance text-center text-xs text-slate-500">{{ notice }}</p>
-      <ChatThread url="/api/messages" me="user" other-name="Admin" empty-title="Say hello" empty-text="Only you and the admin can see this chat." />
+      <ChatThread url="/api/messages" me="user" other-name="Kylie" empty-title="Say hello" empty-text="Only you and Kylie can see this chat." />
     </div>
   </div>
 </template>

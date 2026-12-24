@@ -35,13 +35,13 @@ async function go() {
   <AuthShell
     title="Forgot password"
     :subtitle="step === 'ask'
-      ? 'Enter your username and we’ll let the admin know.'
-      : 'The admin will send you a code. Enter it here and choose a new password.'"
+      ? 'Enter your username and we’ll let Kylie know.'
+      : 'Kylie will send you a code. Enter it here and choose a new password.'"
   >
     <form class="space-y-4" @submit.prevent="go">
       <TextField v-model="username" label="Username" autocomplete="username" />
       <template v-if="step === 'code'">
-        <TextField v-model="code" label="Code from the admin" placeholder="e.g. ABCD-2345" autocomplete="one-time-code" />
+        <TextField v-model="code" label="Code from Kylie" placeholder="e.g. ABCD-2345" autocomplete="one-time-code" />
         <TextField v-model="password" label="New password" type="password" autocomplete="new-password" hint="At least 6 characters" />
       </template>
       <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ error }}</p>
