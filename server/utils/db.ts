@@ -100,6 +100,9 @@ export function useDb() {
   addColumn(db, 'users', 'invite_code', 'TEXT') // the code in their invite link, made the first time they open Invite
   addColumn(db, 'users', 'invited_by', 'INTEGER') // who invited them, if they joined through a link
   addColumn(db, 'users', 'nickname', 'TEXT') // the admin's own name for them; only the admin sees it
+  addColumn(db, 'users', 'email', 'TEXT') // asked for when the account is made
+  addColumn(db, 'users', 'phone', 'TEXT')
+  addColumn(db, 'account_requests', 'email', 'TEXT') // contact holds their phone
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_by_invite_code ON users (invite_code)')
   shareDevices(db)
   return db

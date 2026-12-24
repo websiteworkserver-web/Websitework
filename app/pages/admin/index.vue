@@ -255,7 +255,7 @@ async function logout() {
             <Avatar :name="selected.name" />
             <div class="min-w-0 flex-1">
               <p class="truncate font-semibold leading-tight">{{ selected.name }}</p>
-              <p class="truncate text-xs text-slate-500">{{ selected.nickname ? selected.realName : 'Registered user' }}</p>
+              <p class="truncate text-xs text-slate-500">{{ [selected.nickname && selected.realName, selected.phone, selected.email].filter(Boolean).join(' · ') || 'Registered user' }}</p>
             </div>
             <button
               type="button"

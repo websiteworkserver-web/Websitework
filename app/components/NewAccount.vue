@@ -8,6 +8,8 @@ const props = defineProps<{ request?: AccountRequest | null }>()
 const emit = defineEmits<{ made: [] }>()
 
 const name = ref('')
+const email = ref('')
+const phone = ref('')
 const username = ref('')
 const password = ref('')
 const busy = ref(false)
@@ -39,6 +41,8 @@ watch(open, (isOpen) => {
   copied.value = false
   usernameTouched = false
   name.value = props.request?.name ?? ''
+  email.value = props.request?.email ?? ''
+  phone.value = props.request?.contact ?? ''
   username.value = suggestUsername(name.value)
   newPassword()
 }, { immediate: true })
@@ -50,7 +54,7 @@ const message = computed(() => made.value
 
 // Straight to their WhatsApp when we have their number, otherwise WhatsApp asks who to send it to.
 const whatsappLink = computed(() => {
-  const digits = (props.request?.contact ?? '').replace(/\D/g, '')
+  const digits = phone.value.replace(/\D/g, '')
   return `https://wa.me/${digits.length >= 7 ? digits : ''}?text=${encodeURIComponent(message.value)}`
 })
 
@@ -60,7 +64,7 @@ async function create() {
   try {
     const result = await $fetch<{ name: string, username: string }>('/api/admin/users', {
       method: 'POST',
-      body: { name: name.value, username: username.value, password: password.value, requestId: props.request?.id }
+      body: { name: name.value, email: email.value, phone: phone.value, username: username.value, password: password.value, requestId: props.request?.id }
     })
     made.value = { ...result, password: password.value }
     emit('made')
@@ -113,6 +117,8 @@ async function copy() {
 
           <form class="mt-5 space-y-4" @submit.prevent="create">
             <TextField v-model="name" label="Name" placeholder="e.g. Priya" autocomplete="off" />
+            <TextField v-model="email" label="Email" type="email" placeholder="e.g. priya@gmail.com" autocomplete="off" />
+            <TextField v-model="phone" label="Phone number" type="tel" placeholder="e.g. +977 98XXXXXXXX" autocomplete="off" />
             <TextField v-model="username" label="Username" placeholder="e.g. priya_07" autocomplete="off" @input="usernameTouched = true" />
             <div>
               <TextField v-model="password" label="Password" autocomplete="off" hint="Made for you. You can type your own instead." />

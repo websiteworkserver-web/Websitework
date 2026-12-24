@@ -14,6 +14,8 @@ const tabs: { id: Tab, label: string }[] = [
 ]
 
 const name = ref('')
+const email = ref('')
+const phone = ref('')
 const username = ref('')
 const password = ref('')
 const busy = ref(false)
@@ -28,7 +30,7 @@ async function go() {
     if (tab.value === 'login') {
       await $fetch('/api/auth/login', { method: 'POST', body: { username: username.value, password: password.value } })
     } else {
-      await $fetch('/api/auth/register', { method: 'POST', body: { name: name.value, username: username.value, password: password.value } })
+      await $fetch('/api/auth/register', { method: 'POST', body: { name: name.value, email: email.value, phone: phone.value, username: username.value, password: password.value } })
     }
     await refreshSession()
     await navigateTo('/chat')
@@ -67,6 +69,10 @@ async function go() {
         placeholder="e.g. Sam"
         autocomplete="name"
       />
+      <template v-if="tab === 'signup'">
+        <TextField v-model="email" label="Email" type="email" placeholder="e.g. sam@gmail.com" autocomplete="email" />
+        <TextField v-model="phone" label="Phone number" type="tel" placeholder="e.g. +977 98XXXXXXXX" autocomplete="tel" />
+      </template>
       <TextField v-model="username" label="Username" placeholder="e.g. sam_01" autocomplete="username" />
       <TextField
         v-model="password"

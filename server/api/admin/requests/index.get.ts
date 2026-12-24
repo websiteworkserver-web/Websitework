@@ -4,7 +4,7 @@ import type { AccountRequest } from '#shared/types/chat'
 export default defineEventHandler(async (event) => {
   await requireAdmin(event)
   return useDb().prepare(`
-    SELECT r.id, r.name, r.contact, r.created_at AS createdAt, u.name AS invitedBy
+    SELECT r.id, r.name, r.contact, COALESCE(r.email, '') AS email, r.created_at AS createdAt, u.name AS invitedBy
     FROM account_requests r LEFT JOIN users u ON u.id = r.invited_by
     WHERE r.status = 'open'
     ORDER BY r.id DESC LIMIT 50

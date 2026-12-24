@@ -6,6 +6,7 @@ const code = computed(() => String(route.params.code ?? ''))
 const { data: inviter, error: linkError } = await useFetch<{ name: string }>(() => `/api/invites/${code.value}`)
 
 const name = ref('')
+const email = ref('')
 const contact = ref('')
 const busy = ref(false)
 const error = ref('')
@@ -15,7 +16,7 @@ async function ask() {
   busy.value = true
   error.value = ''
   try {
-    await $fetch(`/api/invites/${code.value}`, { method: 'POST', body: { name: name.value, contact: contact.value } })
+    await $fetch(`/api/invites/${code.value}`, { method: 'POST', body: { name: name.value, email: email.value, contact: contact.value } })
     sent.value = true
   } catch (err) {
     error.value = errorText(err)
@@ -48,9 +49,10 @@ useHead({ title: 'You’re invited · Kylie Chat' })
 
     <form class="space-y-4" @submit.prevent="ask">
       <TextField v-model="name" label="Your name" placeholder="e.g. Priya" autocomplete="name" />
+      <TextField v-model="email" label="Email" type="email" placeholder="e.g. priya@gmail.com" autocomplete="email" />
       <TextField
         v-model="contact"
-        label="Phone or WhatsApp"
+        label="Phone number (WhatsApp if you have it)"
         type="tel"
         placeholder="e.g. +977 98XXXXXXXX"
         autocomplete="tel"

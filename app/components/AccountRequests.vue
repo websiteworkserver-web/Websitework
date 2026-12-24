@@ -41,7 +41,7 @@ defineExpose({ load })
     <div v-for="r in requests" :key="r.id" class="flex flex-wrap items-center gap-2">
       <p class="min-w-0 flex-1">
         <b>{{ r.name }}</b> wants an account.
-        <span class="text-slate-600"><template v-if="r.invitedBy">Invited by {{ r.invitedBy }} · </template>{{ r.contact }}</span>
+        <span class="text-slate-600"><template v-if="r.invitedBy">Invited by {{ r.invitedBy }} · </template>{{ r.contact }}<template v-if="r.email"> · {{ r.email }}</template></span>
       </p>
       <button type="button" class="rounded-lg bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700" @click="emit('create', r)">Create account</button>
       <button type="button" class="rounded-lg px-2 py-1.5 text-slate-600 hover:bg-amber-100" @click="ignore(r)">Ignore</button>

@@ -2,7 +2,7 @@
 // and the account remembers who invited them.
 export default defineEventHandler(async (event) => {
   await requireAdmin(event)
-  const body = await readBody<{ name?: string, username?: string, password?: string, requestId?: number }>(event)
+  const body = await readBody<{ name?: string, username?: string, password?: string, email?: string, phone?: string, requestId?: number }>(event)
   const account = checkNewAccount(body)
 
   const db = useDb()
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
     invitedBy = request.invited_by
   }
 
-  const id = await createAccount(account, invitedBy)
+  const id = await createAccount(event, account, invitedBy)
   if (requestId) db.prepare(`UPDATE account_requests SET status = 'made' WHERE id = ?`).run(requestId)
   return { id, name: account.name, username: account.username }
 })
