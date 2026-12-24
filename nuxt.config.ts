@@ -21,6 +21,8 @@ export default defineNuxtConfig({
     messageDays: 0,
     // Most pictures one visitor can send in 24 hours. 0 = no limit. Override with NUXT_DAILY_PICTURES.
     dailyPictures: 0,
+    // Google Sheet that gets a row for every new account (name, email, phone). Empty = off. Set NUXT_SHEET_URL.
+    sheetUrl: '',
     // Stay logged in for 6 hours, even after closing the app or browser (admin and visitors).
     // Without this the login was lost whenever the phone closed the app.
     session: {
