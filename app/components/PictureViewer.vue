@@ -34,6 +34,24 @@ function onResize() {
 onMounted(() => window.addEventListener('resize', onResize))
 onBeforeUnmount(() => window.removeEventListener('resize', onResize))
 
+// Save: the phone's share sheet (Save image / Save to Photos), or a download on computers.
+const { savePicture } = useSavePicture()
+const saving = ref(false)
+const saved = ref(false)
+async function save() {
+  const picture = shown.value[index.value]
+  if (!picture || saving.value) return
+  saving.value = true
+  try {
+    if (await savePicture(picture) !== 'cancelled') {
+      saved.value = true
+      setTimeout(() => { saved.value = false }, 1800)
+    }
+  } finally {
+    saving.value = false
+  }
+}
+
 defineExpose({ open })
 </script>
 
@@ -55,7 +73,10 @@ defineExpose({ open })
 
       <div class="absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/60 to-transparent px-3 pb-8 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <p class="flex-1 px-1 text-sm tabular-nums">{{ index + 1 }} of {{ shown.length }}</p>
-        <a :href="shown[index]" download class="flex h-11 items-center rounded-full bg-white/15 px-4 text-sm font-medium backdrop-blur hover:bg-white/25">Save</a>
+        <button type="button" :disabled="saving" class="flex h-11 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-medium backdrop-blur hover:bg-white/25" @click="save">
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+          {{ saved ? 'Saved' : saving ? 'Saving…' : 'Save' }}
+        </button>
         <button type="button" class="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 backdrop-blur hover:bg-white/25" aria-label="Close" @click="dialog?.close()">
           <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>

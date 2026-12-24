@@ -1,3 +1,16 @@
+// The six quick reactions, like Messenger.
+export const REACTIONS = ['❤️', '😆', '😮', '😢', '😡', '👍'] as const
+
+// A short look at the message someone replied to, shown above the reply.
+export interface ReplyPreview {
+  id: number
+  sender: 'user' | 'admin'
+  text: string
+  image: string | null
+  audio: boolean // it was a voice message
+  unsent: boolean // it was deleted for everyone since
+}
+
 export interface ChatMessage {
   id: number
   sender: 'user' | 'admin'
@@ -10,6 +23,9 @@ export interface ChatMessage {
   kept?: boolean // true if it is never erased (only the admin is told)
   unsent?: boolean // the sender deleted it for everyone: show "unsent a message" instead
   removed?: boolean // the reader deleted it for themselves: take it off the screen
+  replyTo?: ReplyPreview // the message this one answers
+  reactions?: { user?: string, admin?: string } // each side can leave one emoji
+  forwarded?: boolean // copied here from another chat
   pending?: boolean // only in the browser: shown at once while it is still on its way to the server
   key?: number // only in the browser: keeps the bubble the same on screen when the sent copy replaces the pending one
 }

@@ -1,4 +1,4 @@
-import type { ChatMessage } from '#shared/types/chat'
+import type { ChatMessage, ReplyPreview } from '#shared/types/chat'
 
 // Loads a conversation, checks for new messages every 2 seconds, and sends new ones.
 // `url` is the API address for this conversation (GET to read, POST to send).
@@ -81,18 +81,19 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
   let queue: Promise<unknown> = Promise.resolve()
   let nextKey = -1
 
-  function sendText(text: string) {
+  function sendText(text: string, replyTo?: ReplyPreview) {
     lastTypingSent = 0
     const u = toValue(url)
     if (!u) return Promise.resolve()
     const mine = session.user.value?.role === 'admin' ? 'admin' : 'user'
     const key = nextKey--
-    const temp: ChatMessage = { id: key, key, sender: mine, text, image: null, createdAt: Date.now(), pending: true }
+    const temp: ChatMessage = { id: key, key, sender: mine, text, image: null, createdAt: Date.now(), pending: true, ...(replyTo && { replyTo }) }
     pending.value = [...pending.value, temp]
     const done = queue.then(async () => {
       try {
         const form = new FormData()
         form.append('text', text)
+        if (replyTo) form.append('replyTo', String(replyTo.id))
         const sent = await $fetch<ChatMessage>(u, { method: 'POST', body: form })
         if (stillOpen(u)) add([{ ...sent, key }])
       } finally {
@@ -106,19 +107,20 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
   // What the screen shows: what the server has, then what is still on its way.
   const shown = computed(() => pending.value.length ? [...messages.value, ...pending.value] : messages.value)
 
-  async function send(text: string, image: File | null) {
-    if (!image) return sendText(text)
+  async function send(text: string, image: File | null, replyTo?: ReplyPreview) {
+    if (!image) return sendText(text, replyTo)
     lastTypingSent = 0 // the server stops "typing…" when the message arrives
     const u = toValue(url)
     if (!u) return
     const form = new FormData()
     form.append('text', text)
     if (image) form.append('image', await shrinkImage(image))
+    if (replyTo) form.append('replyTo', String(replyTo.id))
     const sent = await $fetch<ChatMessage>(u, { method: 'POST', body: form })
     if (stillOpen(u)) add([sent])
   }
 
-  async function sendVoice(blob: Blob, ms: number, wave: number[]) {
+  async function sendVoice(blob: Blob, ms: number, wave: number[], replyTo?: ReplyPreview) {
     const u = toValue(url)
     if (!u) return
     const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm'
@@ -126,6 +128,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     form.append('audio', blob, `voice.${ext}`)
     form.append('duration', String(ms))
     form.append('wave', wave.join(''))
+    if (replyTo) form.append('replyTo', String(replyTo.id))
     const sent = await $fetch<ChatMessage>(u, { method: 'POST', body: form })
     if (stillOpen(u)) add([sent])
   }
@@ -155,6 +158,30 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     }
   }
 
+  // One emoji per side; the same one again takes it off. Shows at once, and goes back if the server says no.
+  async function react(message: ChatMessage, emoji: string) {
+    const side = session.user.value?.role === 'admin' ? 'admin' : 'user'
+    const next = message.reactions?.[side] === emoji ? null : emoji
+    const set = (value: string | null) => {
+      messages.value = messages.value.map((m) => {
+        if (m.id !== message.id) return m
+        const reactions = { ...m.reactions }
+        if (value) reactions[side] = value
+        else delete reactions[side]
+        return { ...m, reactions: reactions.user || reactions.admin ? reactions : undefined }
+      })
+    }
+    const before = message.reactions?.[side] ?? null
+    set(next)
+    const base = side === 'admin' ? '/api/admin/messages' : '/api/messages'
+    try {
+      await $fetch(`${base}/${message.id}/react`, { method: 'POST', body: { emoji: next } })
+    } catch (err) {
+      set(before)
+      throw err
+    }
+  }
+
   // Start again whenever the conversation changes (admin clicking another person).
   watch(() => toValue(url), async (u) => {
     clearInterval(timer)
@@ -178,5 +205,5 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
 
   onBeforeUnmount(() => clearInterval(timer))
 
-  return { messages: shown, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove }
+  return { messages: shown, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove, react }
 }

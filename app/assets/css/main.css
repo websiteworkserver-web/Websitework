@@ -32,3 +32,10 @@ body { @apply bg-slate-100 text-slate-900 antialiased; -webkit-tap-highlight-col
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* A message flashes when you tap the quote that points to it. */
+.flash { animation: flash 1.2s ease-out; }
+@keyframes flash {
+  0%, 40% { box-shadow: 0 0 0 4px rgb(59 130 246 / 0.45); }
+  100% { box-shadow: 0 0 0 4px rgb(59 130 246 / 0); }
+}

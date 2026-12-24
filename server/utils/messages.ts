@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { rm, writeFile } from 'node:fs/promises'
+import { copyFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { H3Event } from 'h3'
-import type { ChatMessage } from '#shared/types/chat'
+import { REACTIONS, type ChatMessage, type ReplyPreview } from '#shared/types/chat'
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // 5 MB
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024 // 5 MB; two minutes of voice is usually under 1 MB
@@ -34,13 +34,46 @@ interface MessageRow {
   keep: number
   unsent: number
   hidden: number // deleted by the person reading, for themselves only
+  reply_to: number | null
+  react_user: string | null
+  react_admin: string | null
+  forwarded: number
   created_at: number
 }
 
-const COLUMNS = 'id, sender, body, image, audio, audio_ms, audio_wave, keep, unsent, created_at'
+const COLUMNS = 'id, sender, body, image, audio, audio_ms, audio_wave, keep, unsent, reply_to, react_user, react_admin, forwarded, created_at'
 
-function toChatMessage(row: MessageRow, forAdmin: boolean): ChatMessage {
+// Looks up the messages that these rows reply to, in one go.
+function replyPreviews(rows: MessageRow[]) {
+  const ids = [...new Set(rows.flatMap(r => r.reply_to ? [r.reply_to] : []))]
+  const map = new Map<number, ReplyPreview>()
+  if (!ids.length) return map
+  const found = useDb().prepare(`SELECT id, sender, body, image, audio, unsent FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
+    .all(...ids) as unknown as { id: number, sender: 'user' | 'admin', body: string, image: string | null, audio: string | null, unsent: number }[]
+  for (const r of found) {
+    map.set(r.id, {
+      id: r.id,
+      sender: r.sender,
+      text: r.body.slice(0, 200),
+      image: r.image ? `/api/uploads/${r.image}` : null,
+      audio: !!r.audio,
+      unsent: r.unsent === 1
+    })
+  }
+  return map
+}
+
+function toChatMessages(rows: MessageRow[], forAdmin: boolean): ChatMessage[] {
+  const replies = replyPreviews(rows.filter(r => !r.hidden))
+  return rows.map(row => toChatMessage(row, forAdmin, replies))
+}
+
+function toChatMessage(row: MessageRow, forAdmin: boolean, replies: Map<number, ReplyPreview>): ChatMessage {
   if (row.hidden) return { id: row.id, sender: row.sender, text: '', image: null, createdAt: row.created_at, removed: true }
+  const reply = row.reply_to && !row.unsent ? replies.get(row.reply_to) : undefined
+  const reactions = !row.unsent && (row.react_user || row.react_admin)
+    ? { ...(row.react_user && { user: row.react_user }), ...(row.react_admin && { admin: row.react_admin }) }
+    : undefined
   return {
     id: row.id,
     sender: row.sender,
@@ -53,7 +86,10 @@ function toChatMessage(row: MessageRow, forAdmin: boolean): ChatMessage {
     }),
     createdAt: row.created_at,
     ...(row.unsent === 1 && { unsent: true }),
-    ...(forAdmin && { kept: row.keep === 1 })
+    ...(forAdmin && { kept: row.keep === 1 }),
+    ...(reply && { replyTo: reply }),
+    ...(reactions && { reactions }),
+    ...(row.forwarded === 1 && !row.unsent && { forwarded: true })
   }
 }
 
@@ -70,7 +106,22 @@ export function listMessages(event: H3Event, userId: number, after = 0, forAdmin
     WHERE user_id = ? AND ((id > ? AND ${hidden} = 0) OR (id <= ? AND ? > 0 AND changed_at >= ?))
     ORDER BY id
   `).all(userId, after, after, changedSince, changedSince) as unknown as MessageRow[]
-  return rows.map(row => toChatMessage(row, forAdmin))
+  return toChatMessages(rows, forAdmin)
+}
+
+// One emoji per side on a message, like Messenger. Choosing the same one again takes it off.
+// changed_at makes the other side's open chat pick it up on its next check.
+export function reactToMessage(id: number, by: 'user' | 'admin', userId: number | null, emoji: string | null) {
+  if (emoji !== null && !(REACTIONS as readonly string[]).includes(emoji)) {
+    throw createError({ statusCode: 400, statusMessage: 'Pick one of the reactions' })
+  }
+  const db = useDb()
+  const row = db.prepare('SELECT user_id, unsent FROM messages WHERE id = ?').get(id) as { user_id: number, unsent: number } | undefined
+  if (!row || row.unsent || (userId !== null && row.user_id !== userId)) {
+    throw createError({ statusCode: 404, statusMessage: 'This message is gone' })
+  }
+  db.prepare(`UPDATE messages SET ${by === 'admin' ? 'react_admin' : 'react_user'} = ?, changed_at = ? WHERE id = ?`).run(emoji, Date.now(), id)
+  return { emoji }
 }
 
 // "Delete for me" hides a message from the person deleting it; the other side still sees it.
@@ -89,7 +140,7 @@ export async function deleteMessage(id: number, by: 'user' | 'admin', userId: nu
   }
   if (row.sender !== by) throw createError({ statusCode: 403, statusMessage: 'You can only delete your own messages for everyone' })
   if (row.unsent) return
-  db.prepare(`UPDATE messages SET unsent = 1, body = '', image = NULL, audio = NULL, audio_ms = NULL, audio_wave = NULL, keep = 0, changed_at = ? WHERE id = ?`).run(Date.now(), id)
+  db.prepare(`UPDATE messages SET unsent = 1, body = '', image = NULL, audio = NULL, audio_ms = NULL, audio_wave = NULL, keep = 0, react_user = NULL, react_admin = NULL, changed_at = ? WHERE id = ?`).run(Date.now(), id)
   for (const file of [row.image, row.audio]) {
     if (file) await rm(join(uploadsDir, file), { force: true })
   }
@@ -161,10 +212,39 @@ export async function saveMessageFromForm(event: H3Event, userId: number, sender
     await writeFile(join(uploadsDir, audioName), voice.data)
   }
 
-  if (!text && !imageName && !audioName) throw createError({ statusCode: 400, statusMessage: 'Message is empty' })
+  // Only the admin can forward: a copy of a message from any chat, with its own copy of the file,
+  // so deleting the first one never breaks the copy.
+  const forwardId = Number(parts.find(p => p.name === 'forward')?.data.toString('utf8')) || 0
+  let body = audioName ? '' : text
+  let forwarded = 0
+  if (forwardId) {
+    if (sender !== 'admin') throw createError({ statusCode: 403, statusMessage: 'Only the admin can forward' })
+    const from = useDb().prepare('SELECT body, image, audio, audio_ms, audio_wave, unsent FROM messages WHERE id = ?').get(forwardId) as
+      { body: string, image: string | null, audio: string | null, audio_ms: number | null, audio_wave: string | null, unsent: number } | undefined
+    if (!from || from.unsent) throw createError({ statusCode: 404, statusMessage: 'This message is gone' })
+    body = from.body
+    if (from.image) {
+      imageName = `${randomUUID()}.${from.image.split('.').pop()}`
+      await copyFile(join(uploadsDir, from.image), join(uploadsDir, imageName))
+    }
+    if (from.audio) {
+      audioName = `${randomUUID()}.${from.audio.split('.').pop()}`
+      await copyFile(join(uploadsDir, from.audio), join(uploadsDir, audioName))
+      audioMs = from.audio_ms
+      wave = from.audio_wave
+    }
+    forwarded = 1
+  }
+
+  if (!body && !imageName && !audioName) throw createError({ statusCode: 400, statusMessage: 'Message is empty' })
+
+  // A reply must answer a message in the same chat.
+  let replyTo: number | null = Number(parts.find(p => p.name === 'replyTo')?.data.toString('utf8')) || null
+  if (replyTo && !useDb().prepare('SELECT 1 FROM messages WHERE id = ? AND user_id = ?').get(replyTo, userId)) replyTo = null
+  if (forwardId) replyTo = null
 
   const row = useDb()
-    .prepare(`INSERT INTO messages (user_id, sender, body, image, audio, audio_ms, audio_wave, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}, 0 AS hidden`)
-    .get(userId, sender, audioName ? '' : text, imageName, audioName, audioMs, wave, Date.now()) as unknown as MessageRow
-  return toChatMessage(row, sender === 'admin')
+    .prepare(`INSERT INTO messages (user_id, sender, body, image, audio, audio_ms, audio_wave, reply_to, forwarded, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}, 0 AS hidden`)
+    .get(userId, sender, body, imageName, audioName, audioMs, wave, replyTo, forwarded, Date.now()) as unknown as MessageRow
+  return toChatMessages([row], sender === 'admin')[0]!
 }

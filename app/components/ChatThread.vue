@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The message list + the typing box. Used by both the visitor page and the admin inbox.
-import type { ChatMessage } from '#shared/types/chat'
+import { REACTIONS, type ChatMessage, type Conversation, type ReplyPreview } from '#shared/types/chat'
 
 const props = defineProps<{
   url: string | null // API address of this conversation
@@ -10,7 +10,7 @@ const props = defineProps<{
   otherName?: string // who is on the other side, for "… unsent a message"
 }>()
 
-const { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove } = useChat(() => props.url)
+const { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove, react } = useChat(() => props.url)
 
 // Like WhatsApp: under your last message, "Sent", then "Delivered" once it reaches their phone, then "Seen".
 const status = computed(() => {
@@ -67,12 +67,14 @@ onBeforeUnmount(() => pictures.value.forEach(p => URL.revokeObjectURL(p.preview)
 async function submit() {
   const words = text.value.trim()
   if (sending.value || (!words && !pictures.value.length)) return
+  const replyTo = replyPreview()
+  replyingTo.value = null
   // Words only: the bubble shows at once and the box is free for the next message right away.
   if (!pictures.value.length) {
     error.value = ''
     text.value = ''
     atBottom.value = true
-    send(words, null).catch((err) => {
+    send(words, null, replyTo).catch((err) => {
       error.value = `${errorText(err).replace(/\.$/, '')}. Press send to try again.`
       text.value = text.value ? `${words}\n${text.value}` : words
     })
@@ -88,11 +90,11 @@ async function submit() {
     for (let n = 1; pictures.value.length; n++) {
       if (total > 1) progress.value = `Sending ${n} of ${total}…`
       const caption = total === 1 ? words : ''
-      await send(caption, pictures.value[0]!.file)
+      await send(caption, pictures.value[0]!.file, n === 1 ? replyTo : undefined)
       if (caption) wordsSent = true
       removePicture(0)
     }
-    if (!wordsSent) await send(words, null)
+    if (!wordsSent) await send(words, null, total ? undefined : replyTo)
   } catch (err) {
     error.value = `${errorText(err).replace(/\.$/, '')}. Press send to try again.`
     if (!wordsSent) text.value = text.value ? `${words}\n${text.value}` : words
@@ -111,7 +113,139 @@ async function keep(m: ChatMessage) {
   }
 }
 
-// ---- Message menu: Copy, Delete for everyone, Delete for me (like Messenger) ----
+// ---- Reply ----
+
+const replyingTo = ref<ChatMessage | null>(null)
+const textBox = ref<HTMLTextAreaElement>()
+
+function replyPreview(): ReplyPreview | undefined {
+  const m = replyingTo.value
+  if (!m) return undefined
+  return { id: m.id, sender: m.sender, text: m.text.slice(0, 200), image: m.image, audio: !!m.audio, unsent: !!m.unsent }
+}
+
+function startReply() {
+  const m = menuFor.value
+  menuFor.value = null
+  if (!m) return
+  replyingTo.value = m
+  nextTick(() => textBox.value?.focus())
+}
+
+// "You" or the other person's name, for "Replying to …" and the quote above a reply.
+const whoWrote = (sender: 'user' | 'admin') => sender === props.me ? 'yourself' : (props.otherName ?? 'them')
+const quoteText = (r: { text: string, image: string | null, audio: boolean | string | null | undefined, unsent?: boolean }) =>
+  r.unsent ? 'Message unsent' : r.text || (r.audio ? '🎤 Voice message' : r.image ? '📷 Photo' : '')
+
+// Tapping a quote jumps to the message it answers, and makes it flash.
+function jumpTo(id: number) {
+  const el = document.getElementById(`msg-${id}`)
+  if (!el) return
+  atBottom.value = false
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  el.classList.add('flash')
+  setTimeout(() => el.classList.remove('flash'), 1200)
+}
+
+// ---- Reactions ----
+
+async function reactWith(emoji: string) {
+  const m = menuFor.value
+  menuFor.value = null
+  if (!m) return
+  try {
+    await react(m, emoji)
+  } catch (err) {
+    error.value = errorText(err)
+  }
+}
+
+// The little emoji badge under a bubble: both sides' reactions, side by side.
+const reactionList = (m: ChatMessage) => [m.reactions?.user, m.reactions?.admin].filter((e): e is string => !!e)
+const myReaction = (m: ChatMessage | null) => m?.reactions?.[props.me]
+
+// ---- Save a picture ----
+
+const { savePicture } = useSavePicture()
+async function saveChosen() {
+  const m = menuFor.value
+  menuFor.value = null
+  if (!m?.image) return
+  try {
+    const result = await savePicture(m.image)
+    if (result === 'saved') showToast('Saved')
+  } catch {
+    error.value = 'Could not save the picture. Open it and try again.'
+  }
+}
+
+// ---- Forward ----
+// The admin picks another person to send a copy to. A visitor only chats with the admin,
+// so for them Forward opens the phone's share sheet (WhatsApp, Messages, and so on).
+
+const forwarding = ref<ChatMessage | null>(null)
+const people = ref<Conversation[]>([])
+const peopleSearch = ref('')
+const forwardedTo = ref<number[]>([])
+const canShare = ref(false)
+onMounted(() => { canShare.value = typeof navigator.share === 'function' })
+
+const shownPeople = computed(() => {
+  const q = peopleSearch.value.trim().toLowerCase()
+  const current = props.url?.match(/conversations\/(\d+)\//)?.[1]
+  return people.value.filter(p => String(p.userId) !== current && (!q || p.name.toLowerCase().includes(q)))
+})
+
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('')
+
+async function startForward() {
+  const m = menuFor.value
+  menuFor.value = null
+  if (!m) return
+  if (props.me !== 'admin') return shareMessage(m)
+  forwarding.value = m
+  forwardedTo.value = []
+  peopleSearch.value = ''
+  try {
+    people.value = await $fetch<Conversation[]>('/api/admin/conversations')
+  } catch (err) {
+    forwarding.value = null
+    error.value = errorText(err)
+  }
+}
+
+async function forwardTo(person: Conversation) {
+  const m = forwarding.value
+  if (!m || forwardedTo.value.includes(person.userId)) return
+  forwardedTo.value = [...forwardedTo.value, person.userId]
+  const form = new FormData()
+  form.append('forward', String(m.id))
+  try {
+    await $fetch(`/api/admin/conversations/${person.userId}/messages`, { method: 'POST', body: form })
+  } catch (err) {
+    forwardedTo.value = forwardedTo.value.filter(id => id !== person.userId)
+    error.value = errorText(err)
+  }
+}
+
+async function shareMessage(m: ChatMessage) {
+  try {
+    if (m.image || m.audio) {
+      const blob = await (await fetch((m.image ?? m.audio)!)).blob()
+      const ext = blob.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg'
+      const file = new File([blob], `kylie-chat.${ext}`, { type: blob.type })
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], ...(m.text && { text: m.text }) })
+        return
+      }
+    }
+    if (m.text) await navigator.share({ text: m.text })
+  } catch (err) {
+    if ((err as Error).name !== 'AbortError') error.value = 'Could not open sharing on this phone.'
+  }
+}
+
+// ---- Message menu: reactions, Reply, Forward, Copy, Save, Delete (like Messenger) ----
 // Phones: press and hold a message. Computers: the ⋯ button next to it, or right-click.
 
 const menuFor = ref<ChatMessage | null>(null)
@@ -189,7 +323,10 @@ async function deleteChosen(forEveryone: boolean) {
 }
 
 function onMenuKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') menuFor.value = null
+  if (e.key === 'Escape') {
+    menuFor.value = null
+    forwarding.value = null
+  }
 }
 onMounted(() => window.addEventListener('keydown', onMenuKey))
 onBeforeUnmount(() => {
@@ -226,7 +363,9 @@ async function sendRecording() {
   sending.value = true
   progress.value = 'Sending voice message…'
   try {
-    await sendVoice(rec.blob, rec.ms, rec.wave)
+    const replyTo = replyPreview()
+    replyingTo.value = null
+    await sendVoice(rec.blob, rec.ms, rec.wave, replyTo)
   } catch (err) {
     error.value = errorText(err)
   } finally {
@@ -331,6 +470,7 @@ watch(() => messages.value.length, async () => {
                 <div
                   v-for="m in b.items"
                   :key="m.id"
+                  :id="`msg-${m.id}`"
                   class="group/pic relative aspect-square [-webkit-touch-callout:none]"
                   @pointerdown="pressDown($event, m)"
                   @pointermove="pressMove"
@@ -360,6 +500,9 @@ watch(() => messages.value.length, async () => {
                   >
                     {{ m.kept ? '★ Kept' : '☆ Keep' }}
                   </button>
+                  <span v-if="reactionList(m).length" class="absolute bottom-1 left-1 rounded-full bg-white/90 px-1.5 py-0.5 text-xs leading-none shadow">
+                    {{ reactionList(m).join('') }}
+                  </span>
                 </div>
               </div>
               <p class="mt-1 px-1 text-[11px] text-slate-500" :class="b.mine ? 'text-right' : ''">
@@ -399,8 +542,8 @@ watch(() => messages.value.length, async () => {
                 {{ unsentNote(m) }}
               </div>
 
+              <div v-else :id="`msg-${m.id}`" class="relative min-w-0 rounded-[20px]" :class="reactionList(m).length ? 'mb-3.5' : ''">
               <div
-                v-else
                 class="min-w-0 overflow-hidden rounded-[20px] text-base leading-snug [-webkit-touch-callout:none] pointer-coarse:select-none"
                 @pointerdown="pressDown($event, m)"
                 @pointermove="pressMove"
@@ -413,7 +556,27 @@ watch(() => messages.value.length, async () => {
                   m.pending && 'opacity-70'
                 ]"
               >
-                <button v-if="m.image" type="button" class="block w-full" aria-label="Open picture" @click="openPicture(m.image)">
+                <!-- Forwarded, or the message this one answers (tap to jump to it) -->
+                <p v-if="m.forwarded" class="flex items-center gap-1 px-3.5 pt-2 text-[11px] italic" :class="b.mine ? 'text-blue-100' : 'text-slate-500'">
+                  <svg viewBox="0 0 24 24" class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l6 6-6 6M21 11H9a6 6 0 0 0-6 6v2" /></svg>
+                  Forwarded
+                </p>
+                <button
+                  v-if="m.replyTo"
+                  type="button"
+                  class="mx-2 mt-2 flex w-[calc(100%-1rem)] min-w-40 items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-sm"
+                  :class="b.mine ? 'bg-white/15 text-blue-50' : 'bg-slate-100 text-slate-600'"
+                  @click="jumpTo(m.replyTo.id)"
+                >
+                  <span class="min-w-0 flex-1">
+                    <span class="block text-[11px] font-semibold" :class="b.mine ? 'text-blue-100' : 'text-slate-500'">
+                      {{ m.replyTo.sender === me ? 'You' : (otherName ?? 'Them') }}
+                    </span>
+                    <span class="block truncate" :class="m.replyTo.unsent ? 'italic' : ''">{{ quoteText(m.replyTo) }}</span>
+                  </span>
+                  <img v-if="m.replyTo.image && !m.replyTo.unsent" :src="m.replyTo.image" alt="" class="h-9 w-9 shrink-0 rounded-md object-cover">
+                </button>
+                <button v-if="m.image" type="button" class="block w-full" :class="m.replyTo || m.forwarded ? 'mt-2' : ''" aria-label="Open picture" @click="openPicture(m.image)">
                   <img :src="m.image" alt="Shared picture" draggable="false" class="max-h-80 min-h-24 w-full min-w-40 object-cover">
                 </button>
                 <div class="px-3.5 py-2">
@@ -434,6 +597,18 @@ watch(() => messages.value.length, async () => {
                     {{ formatTime(m.createdAt) }}
                   </p>
                 </div>
+              </div>
+              <!-- Reactions, under the corner of the bubble like Messenger -->
+              <button
+                v-if="reactionList(m).length"
+                type="button"
+                class="absolute -bottom-3.5 flex h-6 items-center gap-0.5 rounded-full bg-white px-1.5 text-sm leading-none shadow ring-1 ring-slate-200"
+                :class="b.mine ? 'left-2' : 'right-2'"
+                :aria-label="`Reactions: ${reactionList(m).join(' ')}`"
+                @click="openMenu(m)"
+              >
+                <span v-for="(e, i) in reactionList(m)" :key="i">{{ e }}</span>
+              </button>
               </div>
               </div>
             </template>
@@ -460,6 +635,17 @@ watch(() => messages.value.length, async () => {
       >
         New message ↓
       </button>
+
+      <!-- Replying to a message: like Messenger, a bar above the typing box -->
+      <div v-if="replyingTo" class="mb-2 flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-2">
+        <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v2" /></svg>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-semibold text-slate-700">Replying to {{ whoWrote(replyingTo.sender) }}</p>
+          <p class="truncate text-sm text-slate-500">{{ quoteText(replyingTo) }}</p>
+        </div>
+        <img v-if="replyingTo.image" :src="replyingTo.image" alt="" class="h-10 w-10 shrink-0 rounded-lg object-cover">
+        <button type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200" aria-label="Cancel reply" @click="replyingTo = null">✕</button>
+      </div>
 
       <div v-if="pictures.length" class="mb-2 flex gap-3 overflow-x-auto pb-1 pr-2 pt-2">
         <div v-for="(p, i) in pictures" :key="p.preview" class="relative shrink-0">
@@ -534,6 +720,7 @@ watch(() => messages.value.length, async () => {
           </svg>
         </button>
         <textarea
+          ref="textBox"
           v-model="text"
           rows="1"
           aria-label="Message"
@@ -589,9 +776,36 @@ watch(() => messages.value.length, async () => {
           <p class="truncate border-b border-slate-100 px-5 py-3 text-center text-sm text-slate-500">
             {{ menuFor.unsent ? unsentNote(menuFor) : menuFor.audio ? '🎤 Voice message' : menuFor.text || '📷 Photo' }}
           </p>
+          <!-- Quick reactions; the one you chose is circled, tap it again to take it off -->
+          <div v-if="!menuFor.unsent" class="flex justify-around border-b border-slate-100 px-3 py-2.5" role="group" aria-label="React">
+            <button
+              v-for="e in REACTIONS"
+              :key="e"
+              type="button"
+              class="flex h-11 w-11 items-center justify-center rounded-full text-[26px] leading-none transition active:scale-90"
+              :class="myReaction(menuFor) === e ? 'bg-blue-100 ring-2 ring-blue-500' : 'hover:bg-slate-100'"
+              :aria-label="`React ${e}`"
+              :aria-pressed="myReaction(menuFor) === e"
+              @click="reactWith(e)"
+            >
+              {{ e }}
+            </button>
+          </div>
+          <button v-if="!menuFor.unsent" type="button" class="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50" @click="startReply">
+            <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v2" /></svg>
+            <span class="font-medium text-slate-800">Reply</span>
+          </button>
+          <button v-if="!menuFor.unsent && (me === 'admin' || canShare)" type="button" class="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50" @click="startForward">
+            <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l6 6-6 6M21 11H9a6 6 0 0 0-6 6v2" /></svg>
+            <span class="font-medium text-slate-800">Forward</span>
+          </button>
           <button v-if="menuFor.text && !menuFor.unsent" type="button" class="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50" @click="copyText">
             <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
             <span class="font-medium text-slate-800">Copy</span>
+          </button>
+          <button v-if="menuFor.image && !menuFor.unsent" type="button" class="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50" @click="saveChosen">
+            <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+            <span class="font-medium text-slate-800">Save picture</span>
           </button>
           <button v-if="menuFor.sender === me && !menuFor.unsent" type="button" class="flex w-full items-start gap-3 px-5 py-3.5 text-left hover:bg-red-50" @click="deleteChosen(true)">
             <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-red-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
@@ -608,6 +822,42 @@ watch(() => messages.value.length, async () => {
             </span>
           </button>
           <button type="button" class="w-full border-t border-slate-100 px-5 py-3.5 font-medium text-slate-600 hover:bg-slate-50" @click="menuFor = null">Cancel</button>
+        </div>
+      </div>
+
+      <!-- Admin: forward a message to other people, like Messenger's Send buttons -->
+      <div
+        v-if="forwarding"
+        class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Forward"
+        @click.self="forwarding = null"
+      >
+        <div class="flex max-h-[80dvh] w-full max-w-sm flex-col overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-3xl">
+          <div class="flex items-center border-b border-slate-100 px-5 py-3">
+            <p class="flex-1 font-semibold text-slate-800">Forward</p>
+            <button type="button" class="rounded-full px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50" @click="forwarding = null">Done</button>
+          </div>
+          <div class="px-4 pt-3">
+            <input v-model="peopleSearch" type="search" placeholder="Search people…" aria-label="Search people" class="w-full rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-base outline-none focus:border-blue-400 focus:bg-white">
+          </div>
+          <ul class="flex-1 overflow-y-auto px-2 py-2">
+            <li v-for="p in shownPeople" :key="p.userId" class="flex items-center gap-3 rounded-2xl px-3 py-2">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-semibold text-blue-700">{{ initials(p.name) }}</span>
+              <span class="min-w-0 flex-1 truncate font-medium text-slate-800">{{ p.name }}</span>
+              <button
+                type="button"
+                class="rounded-full px-4 py-1.5 text-sm font-semibold transition"
+                :class="forwardedTo.includes(p.userId) ? 'bg-slate-100 text-slate-500' : 'bg-blue-600 text-white hover:bg-blue-700'"
+                :disabled="forwardedTo.includes(p.userId)"
+                @click="forwardTo(p)"
+              >
+                {{ forwardedTo.includes(p.userId) ? 'Sent' : 'Send' }}
+              </button>
+            </li>
+            <li v-if="!shownPeople.length" class="px-3 py-6 text-center text-sm text-slate-500">No one else to send it to.</li>
+          </ul>
         </div>
       </div>
     </Teleport>

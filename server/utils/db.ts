@@ -80,6 +80,10 @@ export function useDb() {
   addColumn(db, 'messages', 'hidden_user', 'INTEGER NOT NULL DEFAULT 0') // 1 once the visitor deleted it for themselves
   addColumn(db, 'messages', 'hidden_admin', 'INTEGER NOT NULL DEFAULT 0') // 1 once the admin deleted it for themselves
   addColumn(db, 'messages', 'changed_at', 'INTEGER NOT NULL DEFAULT 0') // last unsend or delete, so open chats can catch up
+  addColumn(db, 'messages', 'reply_to', 'INTEGER') // the message this one answers
+  addColumn(db, 'messages', 'react_user', 'TEXT') // the visitor's emoji on this message
+  addColumn(db, 'messages', 'react_admin', 'TEXT') // the admin's emoji on this message
+  addColumn(db, 'messages', 'forwarded', 'INTEGER NOT NULL DEFAULT 0') // 1 if the admin forwarded it from another chat
   addColumn(db, 'users', 'reset_asked_at', 'INTEGER') // when they said they forgot their password
   addColumn(db, 'users', 'reset_code_hash', 'TEXT')
   addColumn(db, 'users', 'reset_expires_at', 'INTEGER')
