@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The message list + the typing box. Used by both the visitor page and the admin inbox.
-import { REACTIONS, type ChatMessage, type Conversation, type ReplyPreview } from '#shared/types/chat'
+import { REACTIONS, type ChatMessage, type Conversation, type Material, type ReplyPreview } from '#shared/types/chat'
 
 const props = defineProps<{
   url: string | null // API address of this conversation
@@ -60,6 +60,19 @@ function onDrop(e: DragEvent) {
 }
 
 onBeforeUnmount(() => pictures.value.forEach(p => URL.revokeObjectURL(p.preview)))
+
+// Admin only: drop one of the saved pictures (Materials) into the message, ready to send.
+const materialsOpen = ref(false)
+const { asFile } = useMaterials()
+async function addMaterial(m: Material) {
+  materialsOpen.value = false
+  error.value = ''
+  try {
+    addPictures([await asFile(m)])
+  } catch {
+    error.value = 'Couldn’t add that picture. Try again.'
+  }
+}
 
 // ---- Sending ----
 
@@ -719,6 +732,19 @@ watch(() => messages.value.length, async () => {
             <path d="m21 16-5-5-9 9" />
           </svg>
         </button>
+        <button
+          v-if="me === 'admin'"
+          type="button"
+          :disabled="sending"
+          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700 transition hover:bg-blue-100 active:scale-95 disabled:opacity-50"
+          aria-label="Add from Materials"
+          title="Add from Materials"
+          @click="materialsOpen = true"
+        >
+          <svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+          </svg>
+        </button>
         <textarea
           ref="textBox"
           v-model="text"
@@ -761,6 +787,27 @@ watch(() => messages.value.length, async () => {
     </div>
 
     <PictureViewer ref="viewer" :pictures="allPictures" />
+
+    <!-- Admin: pick a saved picture from Materials -->
+    <Teleport to="body">
+      <div
+        v-if="materialsOpen"
+        class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="materials-title"
+        @click.self="materialsOpen = false"
+        @keydown.esc="materialsOpen = false"
+      >
+        <div class="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl">
+          <div class="mb-2 flex items-center justify-between">
+            <h2 id="materials-title" class="text-lg font-semibold text-slate-900">Materials</h2>
+            <button type="button" class="rounded-full p-2 text-slate-500 hover:bg-slate-100" aria-label="Close" @click="materialsOpen = false">✕</button>
+          </div>
+          <MaterialsSection pick @pick="addMaterial" />
+        </div>
+      </div>
+    </Teleport>
 
     <!-- What to do with a message -->
     <Teleport to="body">

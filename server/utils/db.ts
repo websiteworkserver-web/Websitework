@@ -6,6 +6,8 @@ import { join } from 'node:path'
 
 export const dataDir = join(process.cwd(), '.data')
 export const uploadsDir = join(dataDir, 'uploads')
+// The admin's saved pictures (Materials). Kept apart from chat uploads, so the cleanup never erases them.
+export const materialsDir = join(dataDir, 'materials')
 
 let db: DatabaseSync | undefined
 
@@ -13,6 +15,7 @@ export function useDb() {
   if (db) return db
 
   mkdirSync(uploadsDir, { recursive: true })
+  mkdirSync(materialsDir, { recursive: true })
   db = new DatabaseSync(join(dataDir, 'chat.db'))
 
   // Two tables: people who chat, and their messages.
@@ -66,6 +69,13 @@ export function useDb() {
       contact    TEXT    NOT NULL,           -- phone or WhatsApp, to send the login to
       invited_by INTEGER REFERENCES users(id),
       status     TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'made', 'ignored')),
+      created_at INTEGER NOT NULL
+    );
+
+    -- The admin's saved pictures (Materials): important or often-sent ones, at most 10.
+    CREATE TABLE IF NOT EXISTS materials (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      file       TEXT    NOT NULL UNIQUE,    -- file name in .data/materials
       created_at INTEGER NOT NULL
     );
   `)

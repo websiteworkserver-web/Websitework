@@ -55,3 +55,10 @@ export interface AccountRequest {
   invitedBy: string | null // name of the visitor who sent the link
   createdAt: number
 }
+
+// One of the admin's saved pictures (Materials).
+export interface Material {
+  id: number
+  image: string // address to show it
+  createdAt: number
+}

@@ -17,6 +17,12 @@ const search = ref('')
 // Filters above the list, like Messenger: everyone, or only unread.
 type Filter = 'all' | 'unread'
 const filter = ref<Filter>('all')
+// Next to the filters: Materials, the admin's saved pictures, shown in place of the list.
+const showMaterials = ref(false)
+function pickFilter(f: Filter) {
+  filter.value = f
+  showMaterials.value = false
+}
 const filters = computed(() => [
   { id: 'all' as const, label: 'All', count: 0 },
   { id: 'unread' as const, label: 'Unread', count: conversations.value.filter(c => c.unread).length }
@@ -143,31 +149,49 @@ async function logout() {
       >
         <div class="border-b border-slate-100 p-3">
           <input
+            v-if="!showMaterials"
             v-model="search"
             placeholder="Search people…"
             class="w-full rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-base outline-none focus:border-blue-400 focus:bg-white"
           >
-          <div class="mt-3 flex gap-2 overflow-x-auto" role="tablist" aria-label="Filter conversations">
+          <div class="flex gap-2 overflow-x-auto" :class="showMaterials ? '' : 'mt-3'" role="tablist" aria-label="Filter conversations">
             <button
               v-for="f in filters"
               :key="f.id"
               type="button"
               role="tab"
-              :aria-selected="filter === f.id"
+              :aria-selected="!showMaterials && filter === f.id"
               class="flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition"
-              :class="filter === f.id ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
-              @click="filter = f.id"
+              :class="!showMaterials && filter === f.id ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+              @click="pickFilter(f.id)"
             >
               {{ f.label }}
               <span
                 v-if="f.count"
                 class="flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold"
-                :class="filter === f.id ? 'bg-white text-blue-700' : 'bg-blue-600 text-white'"
+                :class="!showMaterials && filter === f.id ? 'bg-white text-blue-700' : 'bg-blue-600 text-white'"
               >{{ f.count }}</span>
+            </button>
+            <span class="my-1 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="showMaterials"
+              class="flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition"
+              :class="showMaterials ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+              @click="showMaterials = true"
+            >
+              <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" />
+              </svg>
+              Materials
             </button>
           </div>
         </div>
-        <div class="flex-1 space-y-0.5 overflow-y-auto p-2">
+        <div v-if="showMaterials" class="flex-1 overflow-y-auto p-4">
+          <MaterialsSection />
+        </div>
+        <div v-else class="flex-1 space-y-0.5 overflow-y-auto p-2">
           <p v-if="!conversations.length" class="p-6 text-center text-sm text-slate-500">
             No messages yet. When someone writes, they'll show up here.
           </p>
