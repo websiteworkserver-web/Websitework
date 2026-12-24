@@ -790,6 +790,12 @@ watch(() => messages.value.length, async () => {
 
     <!-- Admin: pick a saved picture from Materials -->
     <Teleport to="body">
+      <Transition
+        enter-active-class="transition duration-200 ease-out"
+        enter-from-class="opacity-0 [&>div]:translate-y-6"
+        leave-active-class="transition duration-150 ease-in"
+        leave-to-class="opacity-0 [&>div]:translate-y-6"
+      >
       <div
         v-if="materialsOpen"
         class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4"
@@ -799,7 +805,7 @@ watch(() => messages.value.length, async () => {
         @click.self="materialsOpen = false"
         @keydown.esc="materialsOpen = false"
       >
-        <div class="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl">
+        <div class="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 transition duration-200 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl">
           <div class="mb-2 flex items-center justify-between">
             <h2 id="materials-title" class="text-lg font-semibold text-slate-900">Materials</h2>
             <button type="button" class="rounded-full p-2 text-slate-500 hover:bg-slate-100" aria-label="Close" @click="materialsOpen = false">✕</button>
@@ -807,6 +813,7 @@ watch(() => messages.value.length, async () => {
           <MaterialsSection pick @pick="addMaterial" />
         </div>
       </div>
+      </Transition>
     </Teleport>
 
     <!-- What to do with a message -->

@@ -89,8 +89,11 @@ function open(id: number) {
 }
 
 let timer: ReturnType<typeof setInterval> | undefined
+// Materials loads in the background, so opening it is instant.
+const materials = useMaterials()
 onMounted(() => {
   loadInbox()
+  materials.load()
   timer = setInterval(loadInbox, 3000)
 })
 onBeforeUnmount(() => clearInterval(timer))
@@ -148,20 +151,21 @@ async function logout() {
         :class="selectedId ? 'hidden' : 'flex'"
       >
         <div class="border-b border-slate-100 p-3">
+          <!-- Always there, so the chips never jump. Typing a name goes back to the list. -->
           <input
-            v-if="!showMaterials"
             v-model="search"
             placeholder="Search people…"
+            @input="showMaterials = false"
             class="w-full rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-base outline-none focus:border-blue-400 focus:bg-white"
           >
-          <div class="flex gap-2 overflow-x-auto" :class="showMaterials ? '' : 'mt-3'" role="tablist" aria-label="Filter conversations">
+          <div class="mt-3 flex gap-2 overflow-x-auto" role="tablist" aria-label="Filter conversations">
             <button
               v-for="f in filters"
               :key="f.id"
               type="button"
               role="tab"
               :aria-selected="!showMaterials && filter === f.id"
-              class="flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition"
+              class="flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition duration-150 active:scale-95"
               :class="!showMaterials && filter === f.id ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
               @click="pickFilter(f.id)"
             >
@@ -177,7 +181,7 @@ async function logout() {
               type="button"
               role="tab"
               :aria-selected="showMaterials"
-              class="flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition"
+              class="flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition duration-150 active:scale-95"
               :class="showMaterials ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
               @click="showMaterials = true"
             >
@@ -188,10 +192,18 @@ async function logout() {
             </button>
           </div>
         </div>
-        <div v-if="showMaterials" class="flex-1 overflow-y-auto p-4">
+        <!-- Switching between the list and Materials: a quick fade, no jump -->
+        <Transition
+          mode="out-in"
+          enter-active-class="transition duration-150 ease-out"
+          enter-from-class="opacity-0 translate-y-1"
+          leave-active-class="transition duration-100 ease-in"
+          leave-to-class="opacity-0"
+        >
+        <div v-if="showMaterials" key="materials" class="flex-1 overflow-y-auto p-4">
           <MaterialsSection />
         </div>
-        <div v-else class="flex-1 space-y-0.5 overflow-y-auto p-2">
+        <div v-else key="list" class="flex-1 space-y-0.5 overflow-y-auto p-2">
           <p v-if="!conversations.length" class="p-6 text-center text-sm text-slate-500">
             No messages yet. When someone writes, they'll show up here.
           </p>
@@ -220,6 +232,7 @@ async function logout() {
             </div>
           </button>
         </div>
+        </Transition>
       </aside>
 
       <!-- Open conversation -->
