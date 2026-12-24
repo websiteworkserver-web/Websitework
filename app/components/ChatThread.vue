@@ -209,7 +209,6 @@ const shownPeople = computed(() => {
   return people.value.filter(p => String(p.userId) !== current && (!q || p.name.toLowerCase().includes(q)))
 })
 
-const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('')
 
 async function startForward() {
   const m = menuFor.value

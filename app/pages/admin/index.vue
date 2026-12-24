@@ -37,7 +37,7 @@ const threadUrl = computed(() => selectedId.value ? `/api/admin/conversations/${
 const shown = computed(() => {
   const q = search.value.trim().toLowerCase()
   return conversations.value.filter((c) => {
-    if (q && !c.name.toLowerCase().includes(q)) return false
+    if (q && !c.name.toLowerCase().includes(q) && !c.realName.toLowerCase().includes(q)) return false
     // The open chat stays in the list, so it doesn't vanish the moment it's read or answered.
     if (c.userId === selectedId.value) return true
     if (filter.value === 'unread') return c.unread > 0
@@ -103,6 +103,17 @@ useHead(() => ({ title: totalUnread.value ? `(${totalUnread.value}) Admin inbox`
 const settingsOpen = ref(false)
 useClearOnOpen()
 
+// The admin's own nickname for the open person, shown in the inbox in place of their name.
+const nicknameOpen = ref(false)
+function nicknameSaved(nickname: string | null) {
+  const c = selected.value
+  if (c) {
+    c.nickname = nickname
+    c.name = nickname || c.realName
+  }
+  loadInbox()
+}
+
 // Making an account for a friend who asked through an invite link
 const newAccountOpen = ref(false)
 const newAccountFor = ref<AccountRequest | null>(null)
@@ -141,6 +152,7 @@ async function logout() {
     <div :class="selectedId ? 'hidden md:block' : ''"><NotifyBar /></div>
     <ClientOnly><NotifySettings v-model="settingsOpen" /></ClientOnly>
     <ClientOnly><NewAccount v-model="newAccountOpen" :request="newAccountFor" @made="accountMade" /></ClientOnly>
+    <ClientOnly><NicknameDialog v-model="nicknameOpen" :person="selected" @saved="nicknameSaved" /></ClientOnly>
     <AccountRequests ref="accountRequests" @create="newAccount" />
     <ResetRequests />
 
@@ -241,10 +253,19 @@ async function logout() {
           <div class="flex items-center gap-3 border-b border-slate-200 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-3">
             <button class="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-blue-600 hover:bg-blue-50 md:hidden" aria-label="Back" @click="closeChat">←</button>
             <Avatar :name="selected.name" />
-            <div>
-              <p class="font-semibold leading-tight">{{ selected.name }}</p>
-              <p class="text-xs text-slate-500">Registered user</p>
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-semibold leading-tight">{{ selected.name }}</p>
+              <p class="truncate text-xs text-slate-500">{{ selected.nickname ? selected.realName : 'Registered user' }}</p>
             </div>
+            <button
+              type="button"
+              class="flex shrink-0 items-center gap-1.5 rounded-full p-2.5 text-sm font-medium text-blue-700 hover:bg-blue-50 sm:px-3.5 sm:py-2"
+              :aria-label="selected.nickname ? 'Change nickname' : 'Add nickname'"
+              @click="nicknameOpen = true"
+            >
+              <svg viewBox="0 0 24 24" class="h-5 w-5 sm:h-[18px] sm:w-[18px]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+              <span class="hidden sm:inline">Nickname</span>
+            </button>
           </div>
           <!-- The key gives each person their own box, so a half-written reply can never go to someone else. -->
           <ChatThread :key="selected.userId" :url="threadUrl" me="admin" :other-name="selected.name" />

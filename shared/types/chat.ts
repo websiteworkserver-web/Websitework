@@ -39,7 +39,9 @@ export interface ResetRequest {
 
 export interface Conversation {
   userId: number
-  name: string
+  name: string // the admin's nickname for them if there is one, otherwise their own name
+  realName: string // the name on their account
+  nickname: string | null
   lastText: string
   lastAt: number
   unread: number // messages from this user the admin has not opened yet

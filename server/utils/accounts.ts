@@ -25,3 +25,9 @@ export async function createAccount(account: NewAccount, invitedBy: number | nul
     .get(account.name, account.username, await hashPassword(account.password), invitedBy, Date.now()) as { id: number }
   return id
 }
+
+// The name the admin sees for someone: their nickname if the admin gave one, otherwise their own name.
+export function adminNameFor(userId: number, fallback: string) {
+  const row = useDb().prepare('SELECT COALESCE(nickname, name) AS name FROM users WHERE id = ?').get(userId) as { name: string } | undefined
+  return row?.name ?? fallback
+}

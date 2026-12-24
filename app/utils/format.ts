@@ -21,8 +21,9 @@ export function formatShort(ms: number) {
   return d.toLocaleDateString([], { month: 'numeric', day: 'numeric' })
 }
 
+// Whole letters, so an emoji in a nickname is never cut in half.
 export function initials(name: string) {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('') || '?'
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => Array.from(w)[0]!.toUpperCase()).join('') || '?'
 }
 
 // Pulls the readable message out of a failed $fetch call.

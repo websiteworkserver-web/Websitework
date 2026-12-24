@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   useDb().prepare(`UPDATE messages SET delivered = 1 WHERE sender = 'user' AND delivered = 0`).run()
 
   const rows = useDb().prepare(`
-    SELECT u.id AS userId, u.name,
+    SELECT u.id AS userId, COALESCE(u.nickname, u.name) AS name, u.name AS realName, u.nickname,
            last.body AS lastText, last.image AS lastImage, last.audio AS lastAudio, last.sender AS lastSender, last.unsent AS lastUnsent, last.created_at AS lastAt,
            (SELECT COUNT(*) FROM messages m WHERE m.user_id = u.id AND m.sender = 'user' AND m.seen = 0 AND m.unsent = 0 AND m.hidden_admin = 0) AS unread,
            (SELECT COUNT(*) FROM users f WHERE f.invited_by = u.id) AS invited
@@ -25,6 +25,8 @@ export default defineEventHandler(async (event) => {
   return rows.map(r => ({
     userId: r.userId,
     name: r.name,
+    realName: r.realName,
+    nickname: r.nickname,
     lastText: preview(r),
     lastAt: r.lastAt,
     unread: r.unread,

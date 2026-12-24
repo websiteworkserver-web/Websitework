@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   recordLoginFailure(limits)
 
   const user = useDb()
-    .prepare('UPDATE users SET reset_asked_at = ? WHERE username = ? AND is_guest = 0 RETURNING name')
+    .prepare('UPDATE users SET reset_asked_at = ? WHERE username = ? AND is_guest = 0 RETURNING COALESCE(nickname, name) AS name')
     .get(Date.now(), username) as { name: string } | undefined
   if (user) notify(event, 0, { title: user.name, body: 'Forgot their password', url: '/admin' })
   return { ok: true }
