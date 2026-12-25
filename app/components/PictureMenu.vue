@@ -62,6 +62,15 @@ onMounted(() => {
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
+// Pressing and holding opens this menu under the finger. Letting go must not tap whatever is now
+// under it (the picture would open full screen), so only taps that start inside the menu count.
+let armed = false
+function onClickCapture(e: MouseEvent) {
+  if (armed) return
+  e.stopPropagation()
+  e.preventDefault()
+}
+
 let closing = false
 function close() {
   if (closing) return
@@ -90,7 +99,16 @@ const fade = `opacity ${SPEED}ms cubic-bezier(.2,.85,.25,1), transform ${SPEED}m
 </script>
 
 <template>
-  <div class="fixed inset-0 z-50 select-none" role="dialog" aria-modal="true" aria-label="Picture options">
+  <div
+    class="fixed inset-0 z-50 select-none [-webkit-touch-callout:none]"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Picture options"
+    @pointerdown.capture="armed = true"
+    @keydown.capture="armed = true"
+    @click.capture="onClickCapture"
+    @contextmenu.prevent
+  >
     <!-- The chat goes dark -->
     <div
       class="absolute inset-0 transition-[background-color,backdrop-filter]"

@@ -2,6 +2,7 @@
 // The message list + the typing box. Used by both the visitor page and the admin inbox.
 import { REACTIONS, type ChatMessage, type Conversation, type Material, type ReplyPreview } from '#shared/types/chat'
 import type { PictureAction } from './PictureMenu.vue'
+import type { ViewerAction } from './PictureViewer.vue'
 
 const props = defineProps<{
   url: string | null // API address of this conversation
@@ -132,8 +133,7 @@ async function keep(m: ChatMessage) {
 const replyingTo = ref<ChatMessage | null>(null)
 const textBox = ref<HTMLTextAreaElement>()
 
-function replyPreview(): ReplyPreview | undefined {
-  const m = replyingTo.value
+function replyPreview(m = replyingTo.value): ReplyPreview | undefined {
   if (!m) return undefined
   return { id: m.id, sender: m.sender, text: m.text.slice(0, 200), image: m.image, audio: !!m.audio, unsent: !!m.unsent }
 }
@@ -277,7 +277,38 @@ function openMenu(m: ChatMessage) {
   menuFor.value = m
 }
 
-// ---- Admin: the picture menu (tap a picture) ----
+// ---- Admin: the full-screen picture (tap a picture) ----
+// Its bars react, reply to the picture, forward, keep or delete, like Messenger.
+
+const pictureMessage = (picture: string) => messages.value.find(m => m.image === picture && !m.unsent)
+
+function pictureInfo(picture: string) {
+  const m = pictureMessage(picture)
+  return m && { mine: m.sender === props.me, kept: !!m.kept, reaction: myReaction(m) }
+}
+
+function onViewerAction(a: ViewerAction) {
+  const m = pictureMessage(a.picture)
+  if (!m) return
+  switch (a.kind) {
+    case 'react':
+      menuFor.value = m
+      return reactWith(a.emoji)
+    case 'reply':
+      atBottom.value = true
+      return send(a.text, null, replyPreview(m)).catch((err) => { error.value = errorText(err) })
+    case 'keep': return keep(m)
+    case 'forward':
+      menuFor.value = m
+      return startForward()
+    case 'delete-me':
+    case 'delete-everyone':
+      menuFor.value = m
+      return deleteChosen(a.kind === 'delete-everyone')
+  }
+}
+
+// ---- Admin: the picture menu (press and hold a picture) ----
 // The picture grows out of the chat with emojis above it and Reply, Forward, Save image, More below.
 
 const picMenu = ref<{ m: ChatMessage, el: HTMLElement } | null>(null)
@@ -313,8 +344,8 @@ function onPictureAction(a: PictureAction) {
 }
 
 function pressDown(e: PointerEvent, m: ChatMessage) {
+  longPressed = false // a new press: the last long press is over
   if (e.pointerType === 'mouse') return
-  longPressed = false
   pressStart = { x: e.clientX, y: e.clientY }
   clearTimeout(pressTimer)
   pressTimer = setTimeout(() => {
@@ -339,7 +370,7 @@ function openPicture(m: ChatMessage) {
     longPressed = false
     return
   }
-  if (!openPictureMenu(m)) viewer.value?.open(m.image!)
+  viewer.value?.open(m.image!)
 }
 
 function showToast(words: string) {
@@ -823,7 +854,13 @@ watch(() => messages.value.length, async () => {
       Drop pictures here
     </div>
 
-    <PictureViewer ref="viewer" :pictures="allPictures" />
+    <PictureViewer
+      ref="viewer"
+      :pictures="allPictures"
+      :chat="me === 'admin'"
+      :info="pictureInfo"
+      @action="onViewerAction"
+    />
 
     <!-- Admin: pick a saved picture from Materials -->
     <Teleport to="body">
