@@ -117,7 +117,8 @@ async function copy() {
 
           <form class="mt-5 space-y-4" @submit.prevent="create">
             <TextField v-model="name" label="Name" placeholder="e.g. Priya" autocomplete="off" />
-            <TextField v-model="email" label="Email" type="email" placeholder="e.g. priya@gmail.com" autocomplete="off" />
+            <!-- A friend's request already has their email; it is used without being shown to staff. -->
+            <TextField v-if="!request?.hasEmail" v-model="email" label="Email" type="email" placeholder="e.g. priya@gmail.com" autocomplete="off" />
             <TextField v-model="phone" label="Phone number" type="tel" placeholder="e.g. +977 98XXXXXXXX" autocomplete="off" />
             <TextField v-model="username" label="Username" placeholder="e.g. priya_07" autocomplete="off" @input="usernameTouched = true" />
             <div>

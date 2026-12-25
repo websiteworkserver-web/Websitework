@@ -16,6 +16,9 @@ export default defineNuxtConfig({
   runtimeConfig: {
     adminUsername: 'admin',
     adminPassword: '',
+    // Management login: same inbox, plus players' email and phone. Set NUXT_MANAGER_USERNAME / NUXT_MANAGER_PASSWORD.
+    managerUsername: '',
+    managerPassword: '',
     // Old pictures are erased to save space; chat text is kept. 0 = never erase. Override with NUXT_PICTURE_DAYS / NUXT_MESSAGE_DAYS.
     pictureDays: 10,
     messageDays: 0,

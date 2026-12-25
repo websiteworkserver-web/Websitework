@@ -4,7 +4,7 @@ import type { AccountRequest, Conversation } from '#shared/types/chat'
 
 definePageMeta({ middleware: 'admin' })
 
-const { clear } = useUserSession()
+const { clear, user } = useUserSession()
 const conversations = ref<Conversation[]>([])
 // The open chat lives in the address (/admin?chat=5), like a page of its own.
 // So the phone's Back button closes the chat and returns to the list, instead of leaving the app.
@@ -140,6 +140,7 @@ async function logout() {
     <!-- On phones an open chat gets the whole screen, like Messenger; the back arrow returns here. -->
     <header class="items-center gap-3 bg-blue-600 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white md:flex" :class="selectedId ? 'hidden' : 'flex'">
       <span class="text-lg font-semibold">Admin inbox</span>
+      <span v-if="user?.manager" class="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">Management</span>
       <span v-if="totalUnread" class="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-blue-700">{{ totalUnread }} new</span>
       <button class="ml-auto rounded-full p-2.5 text-blue-50 hover:bg-white/15" aria-label="Notification settings" @click="settingsOpen = true">
         <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

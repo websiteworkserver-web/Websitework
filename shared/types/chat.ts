@@ -42,8 +42,8 @@ export interface Conversation {
   name: string // the admin's nickname for them if there is one, otherwise their own name
   realName: string // the name on their account
   nickname: string | null
-  email: string | null // older accounts may not have one
-  phone: string | null
+  email?: string | null // only sent to the management login
+  phone?: string | null
   lastText: string
   lastAt: number
   unread: number // messages from this user the admin has not opened yet
@@ -56,7 +56,8 @@ export interface AccountRequest {
   id: number
   name: string
   contact: string // phone or WhatsApp
-  email: string
+  email: string // empty unless the management login asks
+  hasEmail: boolean // they gave one, so the new account can use it without staff seeing it
   invitedBy: string | null // name of the visitor who sent the link
   createdAt: number
 }

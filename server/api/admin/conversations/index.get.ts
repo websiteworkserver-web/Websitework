@@ -2,7 +2,7 @@ import type { Conversation } from '#shared/types/chat'
 
 // The admin's inbox: everyone who has written, newest conversation first.
 export default defineEventHandler(async (event) => {
-  await requireAdmin(event)
+  const admin = await requireAdmin(event)
   // The inbox is open on the admin's phone or computer, so every visitor message has reached it.
   useDb().prepare(`UPDATE messages SET delivered = 1 WHERE sender = 'user' AND delivered = 0`).run()
 
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
     -- Messages the admin deleted for themselves don't count as the last one.
     JOIN messages last ON last.id = (SELECT MAX(id) FROM messages WHERE user_id = u.id AND hidden_admin = 0)
     ORDER BY last.id DESC
-  `).all() as unknown as (Conversation & { lastImage: string | null, lastAudio: string | null, lastSender: string, lastUnsent: number })[]
+  `).all() as unknown as (Conversation & { email: string | null, phone: string | null, lastImage: string | null, lastAudio: string | null, lastSender: string, lastUnsent: number })[]
 
   const preview = (r: (typeof rows)[number]) => {
     if (r.lastUnsent) return r.lastSender === 'admin' ? 'You unsent a message' : `${r.name} unsent a message`
@@ -27,8 +27,8 @@ export default defineEventHandler(async (event) => {
     name: r.name,
     realName: r.realName,
     nickname: r.nickname,
-    email: r.email,
-    phone: r.phone,
+    // Only the management login sees how to reach people; staff never get it.
+    ...(admin.manager && { email: r.email, phone: r.phone }),
     lastText: preview(r),
     lastAt: r.lastAt,
     unread: r.unread,

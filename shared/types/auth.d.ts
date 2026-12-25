@@ -4,6 +4,7 @@ declare module '#auth-utils' {
     id: number // 0 for the admin
     name: string
     role: 'user' | 'admin'
+    manager?: boolean // the management login: an admin who also sees players' email and phone
   }
 }
 
