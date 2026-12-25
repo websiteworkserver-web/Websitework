@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The message list + the typing box. Used by both the visitor page and the admin inbox.
 import { REACTIONS, type ChatMessage, type Conversation, type Material, type ReplyPreview } from '#shared/types/chat'
+import type { PictureAction } from './PictureMenu.vue'
 
 const props = defineProps<{
   url: string | null // API address of this conversation
@@ -271,7 +272,44 @@ function openMenu(m: ChatMessage) {
   cancelPress()
   if (m.pending) return // still on its way: nothing to delete yet
   error.value = ''
+  // Admin: a picture gets the dark Messenger-style picture menu instead.
+  if (openPictureMenu(m)) return
   menuFor.value = m
+}
+
+// ---- Admin: the picture menu (tap a picture) ----
+// The picture grows out of the chat with emojis above it and Reply, Forward, Save image, More below.
+
+const picMenu = ref<{ m: ChatMessage, el: HTMLElement } | null>(null)
+
+function openPictureMenu(m: ChatMessage) {
+  if (props.me !== 'admin' || !m.image || m.unsent || m.pending || picMenu.value) return false
+  const el = document.querySelector<HTMLElement>(`[data-pic="${m.id}"]`)
+  if (!el) return false
+  picMenu.value = { m, el }
+  return true
+}
+
+function onPictureAction(a: PictureAction) {
+  const m = picMenu.value?.m
+  if (!m) return
+  // The other actions read the chosen message from menuFor, the same as the long-press menu.
+  menuFor.value = m
+  switch (a.kind) {
+    case 'react': return reactWith(a.emoji)
+    case 'reply': return startReply()
+    case 'forward': return startForward()
+    case 'save': return saveChosen()
+    case 'copy': return copyText()
+    case 'delete-everyone': return deleteChosen(true)
+    case 'delete-me': return deleteChosen(false)
+    case 'keep':
+      menuFor.value = null
+      return keep(m)
+    case 'full':
+      menuFor.value = null
+      return viewer.value?.open(m.image!)
+  }
 }
 
 function pressDown(e: PointerEvent, m: ChatMessage) {
@@ -296,12 +334,12 @@ function cancelPress() {
   pressStart = null
 }
 
-function openPicture(picture: string) {
+function openPicture(m: ChatMessage) {
   if (longPressed) {
     longPressed = false
     return
   }
-  viewer.value?.open(picture)
+  if (!openPictureMenu(m)) viewer.value?.open(m.image!)
 }
 
 function showToast(words: string) {
@@ -490,8 +528,8 @@ watch(() => messages.value.length, async () => {
                   @pointercancel="cancelPress"
                   @contextmenu.prevent="openMenu(m)"
                 >
-                  <button type="button" class="block h-full w-full" aria-label="Open picture" @click="openPicture(m.image!)">
-                    <img :src="m.image!" alt="Shared picture" draggable="false" class="h-full w-full bg-slate-200 object-cover">
+                  <button type="button" class="block h-full w-full" aria-label="Open picture" @click="openPicture(m)">
+                    <img :src="m.image!" :data-pic="m.id" alt="Shared picture" draggable="false" class="h-full w-full bg-slate-200 object-cover" :class="picMenu?.m.id === m.id ? 'invisible' : ''">
                   </button>
                   <button
                     type="button"
@@ -588,8 +626,8 @@ watch(() => messages.value.length, async () => {
                   </span>
                   <img v-if="m.replyTo.image && !m.replyTo.unsent" :src="m.replyTo.image" alt="" class="h-9 w-9 shrink-0 rounded-md object-cover">
                 </button>
-                <button v-if="m.image" type="button" class="block w-full" :class="m.replyTo || m.forwarded ? 'mt-2' : ''" aria-label="Open picture" @click="openPicture(m.image)">
-                  <img :src="m.image" alt="Shared picture" draggable="false" class="max-h-80 min-h-24 w-full min-w-40 object-cover">
+                <button v-if="m.image" type="button" class="block w-full" :class="m.replyTo || m.forwarded ? 'mt-2' : ''" aria-label="Open picture" @click="openPicture(m)">
+                  <img :src="m.image" :data-pic="m.id" alt="Shared picture" draggable="false" class="max-h-80 min-h-24 w-full min-w-40 object-cover" :class="picMenu?.m.id === m.id ? 'invisible' : ''">
                 </button>
                 <div class="px-3.5 py-2">
                   <VoiceNote v-if="m.audio" :src="m.audio" :ms="m.audioMs ?? 0" :wave="m.wave" :mine="b.mine" class="pt-0.5" />
@@ -817,6 +855,16 @@ watch(() => messages.value.length, async () => {
 
     <!-- What to do with a message -->
     <Teleport to="body">
+      <PictureMenu
+        v-if="picMenu"
+        :key="picMenu.m.id"
+        :message="picMenu.m"
+        :source="picMenu.el"
+        :me="me"
+        :other-name="otherName"
+        @action="onPictureAction"
+        @closed="picMenu = null"
+      />
       <div
         v-if="menuFor"
         class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4"
