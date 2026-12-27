@@ -22,6 +22,11 @@ const busy = ref(false)
 const error = ref('')
 
 watch(tab, () => { error.value = '' })
+// Usernames are small letters with no spaces: "Priya Shah" shows as "priya_shah" while typing.
+watch(username, (typed) => {
+  const clean = typed.toLowerCase().replace(/\s/g, '_')
+  if (clean !== typed) username.value = clean
+})
 
 async function go() {
   busy.value = true
@@ -65,15 +70,21 @@ async function go() {
       <TextField
         v-if="tab === 'signup'"
         v-model="name"
-        label="Your name"
-        placeholder="e.g. Sam"
+        label="Full name"
+        placeholder="e.g. Emily Johnson"
         autocomplete="name"
       />
       <template v-if="tab === 'signup'">
-        <TextField v-model="email" label="Email" type="email" placeholder="e.g. sam@gmail.com" autocomplete="email" />
+        <TextField v-model="email" label="Email" type="email" placeholder="e.g. emily@gmail.com" autocomplete="email" />
         <TextField v-model="phone" label="Phone number" type="tel" placeholder="e.g. +1 234 567 8900" autocomplete="tel" />
       </template>
-      <TextField v-model="username" label="Username" placeholder="e.g. sam_01" autocomplete="username" />
+      <TextField
+        v-model="username"
+        label="Username"
+        placeholder="e.g. emily"
+        autocomplete="username"
+        :hint="tab === 'signup' ? 'Letters or numbers, no spaces. You’ll use it to log in.' : undefined"
+      />
       <TextField
         v-model="password"
         label="Password"

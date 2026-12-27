@@ -14,6 +14,12 @@ const password = ref('')
 const busy = ref(false)
 const error = ref('')
 
+// Usernames are small letters with no spaces: "Priya Shah" shows as "priya_shah" while typing.
+watch(username, (typed) => {
+  const clean = typed.toLowerCase().replace(/\s/g, '_')
+  if (clean !== typed) username.value = clean
+})
+
 async function signUp() {
   busy.value = true
   error.value = ''
@@ -48,10 +54,10 @@ useHead({ title: 'You’re invited · Kylie Chat' })
     </div>
 
     <form class="space-y-4" @submit.prevent="signUp">
-      <TextField v-model="name" label="Your name" placeholder="e.g. Priya" autocomplete="name" />
-      <TextField v-model="email" label="Email" type="email" placeholder="e.g. priya@gmail.com" autocomplete="email" />
+      <TextField v-model="name" label="Full name" placeholder="e.g. Emily Johnson" autocomplete="name" />
+      <TextField v-model="email" label="Email" type="email" placeholder="e.g. emily@gmail.com" autocomplete="email" />
       <TextField v-model="phone" label="Phone number" type="tel" placeholder="e.g. +1 234 567 8900" autocomplete="tel" />
-      <TextField v-model="username" label="Username" placeholder="e.g. priya_01" autocomplete="username" />
+      <TextField v-model="username" label="Username" placeholder="e.g. emily" autocomplete="username" hint="Letters or numbers, no spaces. You’ll use it to log in." />
       <TextField v-model="password" label="Password" type="password" autocomplete="new-password" hint="At least 6 characters" />
       <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ error }}</p>
       <button type="submit" :disabled="busy" class="w-full rounded-xl bg-blue-600 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-60">

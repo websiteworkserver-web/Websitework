@@ -1,7 +1,7 @@
 // Set a new password with the one-time code the admin gave out.
 export default defineEventHandler(async (event) => {
   const body = await readBody<{ username?: string, code?: string, password?: string }>(event)
-  const username = String(body?.username ?? '').trim().toLowerCase()
+  const username = cleanUsername(body?.username)
   const code = String(body?.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
   const password = String(body?.password ?? '')
   if (password.length < 6) throw createError({ statusCode: 400, statusMessage: 'Password must be at least 6 characters' })

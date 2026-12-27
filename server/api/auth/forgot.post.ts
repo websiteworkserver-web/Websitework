@@ -2,7 +2,7 @@
 // The answer is always the same, so nobody can use this to find out which usernames exist.
 export default defineEventHandler(async (event) => {
   const body = await readBody<{ username?: string }>(event)
-  const username = String(body?.username ?? '').trim().toLowerCase()
+  const username = cleanUsername(body?.username)
   if (!username) throw createError({ statusCode: 400, statusMessage: 'Please enter your username' })
 
   // Every request counts, so nobody can flood the admin.
