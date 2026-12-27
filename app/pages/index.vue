@@ -71,7 +71,7 @@ async function go() {
       />
       <template v-if="tab === 'signup'">
         <TextField v-model="email" label="Email" type="email" placeholder="e.g. sam@gmail.com" autocomplete="email" />
-        <TextField v-model="phone" label="Phone number" type="tel" placeholder="e.g. +977 98XXXXXXXX" autocomplete="tel" />
+        <TextField v-model="phone" label="Phone number" type="tel" placeholder="e.g. +1 234 567 8900" autocomplete="tel" />
       </template>
       <TextField v-model="username" label="Username" placeholder="e.g. sam_01" autocomplete="username" />
       <TextField

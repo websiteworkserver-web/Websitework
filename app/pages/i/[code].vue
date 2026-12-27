@@ -54,7 +54,7 @@ useHead({ title: 'You’re invited · Kylie Chat' })
         v-model="contact"
         label="Phone number (WhatsApp if you have it)"
         type="tel"
-        placeholder="e.g. +977 98XXXXXXXX"
+        placeholder="e.g. +1 234 567 8900"
         autocomplete="tel"
         hint="So we can send you your username and password."
       />
