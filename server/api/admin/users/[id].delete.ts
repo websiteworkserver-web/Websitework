@@ -1,0 +1,35 @@
+// Management only: delete a player's account for good, with their whole chat, pictures and voice messages.
+// Meant for test accounts and people who are gone. Staff can't do this.
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+
+export default defineEventHandler(async (event) => {
+  const admin = await requireAdmin(event)
+  if (!admin.manager) throw createError({ statusCode: 403, statusMessage: 'Only the management login can delete accounts' })
+
+  const id = Number(getRouterParam(event, 'id'))
+  const db = useDb()
+  const person = db.prepare('SELECT id FROM users WHERE id = ?').get(id)
+  if (!id || !person) throw createError({ statusCode: 404, statusMessage: 'This person no longer exists' })
+
+  const files = db.prepare('SELECT image, audio FROM messages WHERE user_id = ?').all(id) as { image: string | null, audio: string | null }[]
+
+  db.exec('BEGIN')
+  try {
+    db.prepare('DELETE FROM messages WHERE user_id = ?').run(id)
+    db.prepare('DELETE FROM push_devices WHERE user_id = ?').run(id)
+    // Friends they invited keep their accounts; they just no longer show who invited them.
+    db.prepare('UPDATE users SET invited_by = NULL WHERE invited_by = ?').run(id)
+    db.prepare('UPDATE account_requests SET invited_by = NULL WHERE invited_by = ?').run(id)
+    db.prepare('DELETE FROM users WHERE id = ?').run(id)
+    db.exec('COMMIT')
+  } catch (err) {
+    db.exec('ROLLBACK')
+    throw err
+  }
+
+  for (const { image, audio } of files) {
+    for (const file of [image, audio]) if (file) await rm(join(uploadsDir, file), { force: true })
+  }
+  return { ok: true }
+})

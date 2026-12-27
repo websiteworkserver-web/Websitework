@@ -6,6 +6,11 @@ export async function requireChatUser(event: H3Event) {
   if (user.role !== 'user') {
     throw createError({ statusCode: 403, statusMessage: 'Only visitors can use this' })
   }
+  // Their account may have been deleted by management while they were still logged in.
+  if (!useDb().prepare('SELECT 1 FROM users WHERE id = ?').get(user.id)) {
+    await clearUserSession(event)
+    throw createError({ statusCode: 401, statusMessage: 'This account no longer exists' })
+  }
   return user
 }
 

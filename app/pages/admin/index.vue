@@ -114,6 +114,32 @@ function nicknameSaved(nickname: string | null) {
   loadInbox()
 }
 
+// Management only: delete a test account (or someone who's gone) with their whole chat.
+const deleteOpen = ref(false)
+const deleting = ref(false)
+const deleteError = ref('')
+function askDelete() {
+  deleteError.value = ''
+  deleteOpen.value = true
+}
+async function deleteAccount() {
+  const person = selected.value
+  if (!person) return
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    await $fetch(`/api/admin/users/${person.userId}`, { method: 'DELETE' })
+    deleteOpen.value = false
+    conversations.value = conversations.value.filter(c => c.userId !== person.userId)
+    router.replace({ query: { ...route.query, chat: undefined } })
+    loadInbox()
+  } catch (err) {
+    deleteError.value = errorText(err)
+  } finally {
+    deleting.value = false
+  }
+}
+
 // Making an account for a friend who asked through an invite link
 const newAccountOpen = ref(false)
 const newAccountFor = ref<AccountRequest | null>(null)
@@ -266,7 +292,38 @@ async function logout() {
               <svg viewBox="0 0 24 24" class="h-5 w-5 sm:h-[18px] sm:w-[18px]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
               <span class="hidden sm:inline">Nickname</span>
             </button>
+            <button
+              v-if="user?.manager"
+              type="button"
+              class="flex shrink-0 items-center gap-1.5 rounded-full p-2.5 text-sm font-medium text-red-600 hover:bg-red-50 sm:px-3.5 sm:py-2"
+              aria-label="Delete account"
+              @click="askDelete"
+            >
+              <svg viewBox="0 0 24 24" class="h-5 w-5 sm:h-[18px] sm:w-[18px]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /></svg>
+              <span class="hidden sm:inline">Delete</span>
+            </button>
           </div>
+          <!-- Are you sure? Deleting can't be undone. -->
+          <Teleport to="body">
+            <div
+              v-if="deleteOpen"
+              class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-4 sm:items-center"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-title"
+              @keydown.esc="deleteOpen = false"
+            >
+              <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+                <h2 id="delete-title" class="font-semibold text-slate-900">Delete {{ selected.name }}’s account?</h2>
+                <p class="mt-1 text-sm text-slate-600">Their chat, pictures and voice messages are erased too. This can’t be undone.</p>
+                <p v-if="deleteError" class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ deleteError }}</p>
+                <button type="button" :disabled="deleting" class="mt-5 w-full rounded-xl bg-red-600 py-3 font-semibold text-white hover:bg-red-700 disabled:opacity-60" @click="deleteAccount">
+                  {{ deleting ? 'Deleting…' : 'Delete account' }}
+                </button>
+                <button type="button" class="mt-2 w-full rounded-xl py-3 font-medium text-slate-600 hover:bg-slate-50" @click="deleteOpen = false">Cancel</button>
+              </div>
+            </div>
+          </Teleport>
           <!-- The key gives each person their own box, so a half-written reply can never go to someone else. -->
           <ChatThread :key="selected.userId" :url="threadUrl" me="admin" :other-name="selected.name" />
         </template>
