@@ -365,6 +365,14 @@ function cancelPress() {
   pressStart = null
 }
 
+// A link in a message opens when tapped, but not when the tap was a long press for the menu.
+function openLink(e: MouseEvent) {
+  if (longPressed) {
+    longPressed = false
+    e.preventDefault()
+  }
+}
+
 function openPicture(m: ChatMessage) {
   if (longPressed) {
     longPressed = false
@@ -662,7 +670,20 @@ watch(() => messages.value.length, async () => {
                 </button>
                 <div class="px-3.5 py-2">
                   <VoiceNote v-if="m.audio" :src="m.audio" :ms="m.audioMs ?? 0" :wave="m.wave" :mine="b.mine" class="pt-0.5" />
-                  <p v-if="m.text" class="whitespace-pre-wrap [overflow-wrap:anywhere]">{{ m.text }}</p>
+                  <p v-if="m.text" class="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    <template v-for="(part, i) in splitLinks(m.text)" :key="i">
+                      <a
+                        v-if="part.href"
+                        :href="part.href"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="underline underline-offset-2"
+                        :class="b.mine ? 'text-white' : 'text-blue-700'"
+                        @click="openLink"
+                      >{{ part.text }}</a>
+                      <template v-else>{{ part.text }}</template>
+                    </template>
+                  </p>
                   <p class="mt-0.5 text-right text-[11px]" :class="b.mine ? 'text-blue-100' : 'text-slate-500'">
                     <button
                       v-if="me === 'admin'"
