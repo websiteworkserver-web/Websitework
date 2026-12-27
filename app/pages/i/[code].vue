@@ -1,23 +1,29 @@
 <script setup lang="ts">
-// A friend opened someone's invite link: they ask for an account, and the admin makes it.
+// A friend opened someone's invite link: they make their own account and go straight to the chat.
 const route = useRoute()
 const code = computed(() => String(route.params.code ?? ''))
+const { fetch: refreshSession } = useUserSession()
 
 const { data: inviter, error: linkError } = await useFetch<{ name: string }>(() => `/api/invites/${code.value}`)
 
 const name = ref('')
 const email = ref('')
-const contact = ref('')
+const phone = ref('')
+const username = ref('')
+const password = ref('')
 const busy = ref(false)
 const error = ref('')
-const sent = ref(false)
 
-async function ask() {
+async function signUp() {
   busy.value = true
   error.value = ''
   try {
-    await $fetch(`/api/invites/${code.value}`, { method: 'POST', body: { name: name.value, email: email.value, contact: contact.value } })
-    sent.value = true
+    await $fetch('/api/auth/register', {
+      method: 'POST',
+      body: { name: name.value, email: email.value, phone: phone.value, username: username.value, password: password.value, invite: code.value }
+    })
+    await refreshSession()
+    await navigateTo('/chat')
   } catch (err) {
     error.value = errorText(err)
   } finally {
@@ -34,33 +40,22 @@ useHead({ title: 'You’re invited · Kylie Chat' })
     <NuxtLink to="/" class="block w-full rounded-xl bg-blue-600 py-3 text-center font-semibold text-white hover:bg-blue-700">Go to Kylie Chat</NuxtLink>
   </AuthShell>
 
-  <!-- Request sent -->
-  <AuthShell v-else-if="sent" title="Request sent" :subtitle="`Thanks, ${name.trim()}. We’ll message you on ${contact.trim()} with your username and password.`">
-    <p class="text-sm text-slate-600">This usually takes a few minutes.</p>
-    <NuxtLink to="/" class="mt-5 block w-full rounded-xl bg-blue-50 py-3 text-center font-semibold text-blue-700 hover:bg-blue-100">Go to log in</NuxtLink>
-  </AuthShell>
-
-  <!-- Ask for an account -->
-  <AuthShell v-else title="You’re invited" subtitle="Tell us who you are and we’ll make your account.">
+  <!-- Make an account -->
+  <AuthShell v-else title="You’re invited" subtitle="Make your account and start chatting straight away.">
     <div class="mb-5 flex items-center gap-3 rounded-2xl bg-blue-50 px-3.5 py-3 text-sm text-slate-700">
       <Avatar :name="inviter.name" />
       <p><b>{{ inviter.name }}</b> invited you to chat with us.</p>
     </div>
 
-    <form class="space-y-4" @submit.prevent="ask">
+    <form class="space-y-4" @submit.prevent="signUp">
       <TextField v-model="name" label="Your name" placeholder="e.g. Priya" autocomplete="name" />
       <TextField v-model="email" label="Email" type="email" placeholder="e.g. priya@gmail.com" autocomplete="email" />
-      <TextField
-        v-model="contact"
-        label="Phone number (WhatsApp if you have it)"
-        type="tel"
-        placeholder="e.g. +1 234 567 8900"
-        autocomplete="tel"
-        hint="So we can send you your username and password."
-      />
+      <TextField v-model="phone" label="Phone number" type="tel" placeholder="e.g. +1 234 567 8900" autocomplete="tel" />
+      <TextField v-model="username" label="Username" placeholder="e.g. priya_01" autocomplete="username" />
+      <TextField v-model="password" label="Password" type="password" autocomplete="new-password" hint="At least 6 characters" />
       <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ error }}</p>
       <button type="submit" :disabled="busy" class="w-full rounded-xl bg-blue-600 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
-        {{ busy ? 'Please wait…' : 'Ask for an account' }}
+        {{ busy ? 'Please wait…' : 'Create account' }}
       </button>
       <NuxtLink to="/" class="block text-center text-sm text-blue-700 hover:underline">I already have an account</NuxtLink>
     </form>

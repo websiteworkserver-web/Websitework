@@ -5,6 +5,7 @@ declare module '#auth-utils' {
     name: string
     role: 'user' | 'admin'
     manager?: boolean // the management login: an admin who also sees players' email and phone
+    loggedInAt?: number // admin logins: when they logged in, so they end after 1 week
   }
 }
 

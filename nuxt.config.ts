@@ -26,10 +26,10 @@ export default defineNuxtConfig({
     dailyPictures: 0,
     // Google Sheet that gets a row for every new account (name, email, phone). Empty = off. Set NUXT_SHEET_URL.
     sheetUrl: '',
-    // Stay logged in for 6 hours, even after closing the app or browser (admin and visitors).
-    // Without this the login was lost whenever the phone closed the app.
+    // Players stay logged in for 30 days, even after closing the app or browser.
+    // The staff and management logins ask for 1 week instead (see server/api/auth/admin.post.ts).
     session: {
-      maxAge: 6 * 60 * 60
+      maxAge: 30 * 24 * 60 * 60
     }
   },
 

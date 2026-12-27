@@ -10,10 +10,18 @@ export async function requireChatUser(event: H3Event) {
 }
 
 // Stops the request unless the admin sent it.
+// How long the staff and management logins last.
+export const ADMIN_LOGIN_SECONDS = 7 * 24 * 60 * 60
+
 export async function requireAdmin(event: H3Event) {
   const { user } = await requireUserSession(event)
   if (user.role !== 'admin') {
     throw createError({ statusCode: 403, statusMessage: 'Admins only' })
+  }
+  // The browser drops the cookie after a week; this makes sure a kept copy stops working too.
+  if (user.loggedInAt && Date.now() - user.loggedInAt > ADMIN_LOGIN_SECONDS * 1000) {
+    await clearUserSession(event)
+    throw createError({ statusCode: 401, statusMessage: 'Please log in again' })
   }
   return user
 }

@@ -28,6 +28,7 @@ export default defineEventHandler(async (event) => {
 
   clearLoginFailures(limits)
 
-  await setUserSession(event, { user: { id: 0, name: manager ? 'Management' : 'Admin', role: 'admin', manager } })
+  // Staff and management stay logged in for 1 week (players get 30 days).
+  await setUserSession(event, { user: { id: 0, name: manager ? 'Management' : 'Admin', role: 'admin', manager, loggedInAt: Date.now() } }, { maxAge: ADMIN_LOGIN_SECONDS })
   return { ok: true }
 })
