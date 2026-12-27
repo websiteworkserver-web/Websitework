@@ -39,15 +39,19 @@ export function loginLimits(event: H3Event, account: string): Limit[] {
 export function checkLoginLimit(limits: Limit[]) {
   const now = Date.now()
   let waitMs = 0
+  let onlyThisPhone = true
   for (const { key, max } of limits) {
     const entry = current(key, now)
-    if (entry && entry.count >= max) waitMs = Math.max(waitMs, entry.firstAt + WINDOW_MS - now)
+    if (entry && entry.count >= max) {
+      waitMs = Math.max(waitMs, entry.firstAt + WINDOW_MS - now)
+      if (key.startsWith('account:')) onlyThisPhone = false
+    }
   }
   if (waitMs > 0) {
     const minutes = Math.ceil(waitMs / 60000)
     throw createError({
       statusCode: 429,
-      statusMessage: `Too many wrong tries. Please wait ${minutes} minute${minutes === 1 ? '' : 's'} and try again.`
+      statusMessage: `Too many wrong tries${onlyThisPhone ? ' on this phone' : ''}. Please wait ${minutes} minute${minutes === 1 ? '' : 's'} and try again.`
     })
   }
 }

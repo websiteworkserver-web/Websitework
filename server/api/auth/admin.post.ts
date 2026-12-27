@@ -14,7 +14,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: 'Set NUXT_ADMIN_PASSWORD in .env first' })
   }
 
-  const limits = loginLimits(event, 'admin')
+  // Only the phone that keeps typing wrong passwords is blocked, so a stranger can't lock out staff or management.
+  const limits = loginLimits(event, 'admin').filter(l => !l.key.startsWith('account:'))
   checkLoginLimit(limits)
 
   const body = await readBody<{ username?: string, password?: string }>(event)

@@ -155,7 +155,6 @@ async function logout() {
     <ClientOnly><NewAccount v-model="newAccountOpen" :request="newAccountFor" @made="accountMade" /></ClientOnly>
     <ClientOnly><NicknameDialog v-model="nicknameOpen" :person="selected" @saved="nicknameSaved" /></ClientOnly>
     <AccountRequests ref="accountRequests" @create="newAccount" />
-    <ResetRequests />
 
     <div class="flex min-h-0 flex-1">
       <!-- Conversation list (hidden on phones while a chat is open) -->

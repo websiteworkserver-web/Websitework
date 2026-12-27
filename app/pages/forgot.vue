@@ -1,63 +1,65 @@
 <script setup lang="ts">
-// Forgot password: ask the admin for a code, then use it to choose a new password.
-const { fetch: refreshSession } = useUserSession()
+// Forgot password: the player enters the details they signed up with and chooses a new password on the spot.
+const { fetch: refreshSession, user } = useUserSession()
 
-const step = ref<'ask' | 'code'>('ask')
 const username = ref('')
-const code = ref('')
+const email = ref('')
+const phone = ref('')
 const password = ref('')
+const confirm = ref('')
 const busy = ref(false)
 const error = ref('')
+const done = ref(false)
+const name = ref('')
 
-watch(step, () => { error.value = '' })
+// Same as sign-up: small letters, spaces become _.
+watch(username, (typed) => {
+  const clean = typed.toLowerCase().replace(/\s/g, '_')
+  if (clean !== typed) username.value = clean
+})
 
-async function go() {
-  busy.value = true
+async function save() {
   error.value = ''
+  if (password.value !== confirm.value) {
+    error.value = 'The two passwords don’t match. Type the same new password twice.'
+    return
+  }
+  busy.value = true
   try {
-    if (step.value === 'ask') {
-      await $fetch('/api/auth/forgot', { method: 'POST', body: { username: username.value } })
-      step.value = 'code'
-    } else {
-      await $fetch('/api/auth/reset', { method: 'POST', body: { username: username.value, code: code.value, password: password.value } })
-      await refreshSession()
-      await navigateTo('/chat')
-    }
+    await $fetch('/api/auth/reset', { method: 'POST', body: { username: username.value, email: email.value, phone: phone.value, password: password.value } })
+    await refreshSession()
+    name.value = user.value?.name ?? ''
+    done.value = true
   } catch (err) {
     error.value = errorText(err)
   } finally {
     busy.value = false
   }
 }
+
+useHead({ title: 'Forgot password · Kylie Chat' })
 </script>
 
 <template>
-  <AuthShell
-    title="Forgot password"
-    :subtitle="step === 'ask'
-      ? 'Enter your username and we’ll let Kylie know.'
-      : 'Kylie will send you a code. Enter it here and choose a new password.'"
-  >
-    <form class="space-y-4" @submit.prevent="go">
-      <TextField v-model="username" label="Username" autocomplete="username" />
-      <template v-if="step === 'code'">
-        <TextField v-model="code" label="Code from Kylie" placeholder="e.g. ABCD-2345" autocomplete="one-time-code" />
-        <TextField v-model="password" label="New password" type="password" autocomplete="new-password" hint="At least 6 characters" />
-      </template>
+  <!-- Changed: they're logged in -->
+  <AuthShell v-if="done" title="Password changed" :subtitle="`You’re logged in${name ? `, ${name}` : ''}. Use your new password next time.`">
+    <NuxtLink to="/chat" class="block w-full rounded-xl bg-blue-600 py-3 text-center font-semibold text-white hover:bg-blue-700">Open my chat</NuxtLink>
+  </AuthShell>
+
+  <AuthShell v-else title="Forgot password" subtitle="Enter the details you signed up with, then choose a new password.">
+    <form class="space-y-4" @submit.prevent="save">
+      <TextField v-model="username" label="Username" placeholder="e.g. emily" autocomplete="username" />
+      <TextField v-model="email" label="Email" type="email" placeholder="e.g. emily@gmail.com" autocomplete="email" />
+      <TextField v-model="phone" label="Phone number" type="tel" placeholder="e.g. +1 234 567 8900" autocomplete="tel" />
+      <TextField v-model="password" label="New password" type="password" autocomplete="new-password" hint="At least 6 characters" />
+      <TextField v-model="confirm" label="Confirm new password" type="password" autocomplete="new-password" />
       <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ error }}</p>
       <button
         type="submit"
         :disabled="busy"
         class="w-full rounded-xl bg-blue-600 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
       >
-        {{ busy ? 'Please wait…' : step === 'ask' ? 'Ask for a code' : 'Save new password' }}
-      </button>
-      <button
-        type="button"
-        class="w-full text-center text-sm text-blue-700 hover:underline"
-        @click="step = step === 'ask' ? 'code' : 'ask'"
-      >
-        {{ step === 'ask' ? 'I already have a code' : 'Ask for a code again' }}
+        {{ busy ? 'Please wait…' : 'Save new password' }}
       </button>
     </form>
 
