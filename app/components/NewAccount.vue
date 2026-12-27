@@ -119,7 +119,7 @@ async function copy() {
             <TextField v-model="name" label="Name" placeholder="e.g. Priya" autocomplete="off" />
             <!-- A friend's request already has their email; it is used without being shown to staff. -->
             <TextField v-if="!request?.hasEmail" v-model="email" label="Email" type="email" placeholder="e.g. priya@gmail.com" autocomplete="off" />
-            <TextField v-model="phone" label="Phone number" type="tel" placeholder="e.g. +977 98XXXXXXXX" autocomplete="off" />
+            <TextField v-model="phone" label="Phone number" type="tel" placeholder="e.g. +1 234 567 8900" autocomplete="off" />
             <TextField v-model="username" label="Username" placeholder="e.g. priya_07" autocomplete="off" @input="usernameTouched = true" />
             <div>
               <TextField v-model="password" label="Password" autocomplete="off" hint="Made for you. You can type your own instead." />
