@@ -1,6 +1,6 @@
 // For the "Details" in notification settings: is this device saved for this person, and how many are.
 export default defineEventHandler(async (event) => {
-  const { user } = await requireUserSession(event)
+  const user = await requireLogin(event)
   const userId = user.role === 'admin' ? 0 : user.id
   const { endpoint } = await readBody<{ endpoint?: string }>(event) ?? {}
   const db = useDb()

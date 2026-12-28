@@ -1,6 +1,6 @@
 // The background script on a phone says a notification arrived, so the sender can see "Delivered".
 export default defineEventHandler(async (event) => {
-  const { user } = await requireUserSession(event)
+  const user = await requireLogin(event)
   const id = Number((await readBody<{ id?: number }>(event))?.id)
   if (!Number.isInteger(id) || id <= 0) return { ok: false }
   if (user.role === 'admin') {

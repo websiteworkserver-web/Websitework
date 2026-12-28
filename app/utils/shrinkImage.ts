@@ -27,3 +27,19 @@ export async function shrinkImage(file: File): Promise<File> {
     return file
   }
 }
+
+// A profile photo: the middle square of the picture, 512 pixels wide, as a small JPEG (about 50–100 KB).
+export async function squarePhoto(file: File, side = 512): Promise<File> {
+  const picture = await createImageBitmap(file)
+  const crop = Math.min(picture.width, picture.height)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = Math.min(side, crop)
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(picture, (picture.width - crop) / 2, (picture.height - crop) / 2, crop, crop, 0, 0, canvas.width, canvas.height)
+  picture.close()
+  const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/jpeg', 0.85))
+  if (!blob) throw new Error('Couldn’t read that picture. Try another one.')
+  return new File([blob], 'photo.jpg', { type: 'image/jpeg' })
+}

@@ -10,6 +10,9 @@ useHead(() => ({
 </script>
 
 <template>
-  <NuxtPage />
+  <!-- Players' pages share the tabs at the bottom (layouts/player.vue); other pages have no layout. -->
+  <NuxtLayout>
+    <NuxtPage />
+  </NuxtLayout>
   <ClientOnly><AppPopup /></ClientOnly>
 </template>

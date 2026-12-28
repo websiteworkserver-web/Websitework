@@ -7,8 +7,8 @@ export default defineEventHandler(async (event) => {
   checkLoginLimit(limits)
 
   const row = useDb()
-    .prepare('SELECT id, name, password_hash FROM users WHERE username = ? AND is_guest = 0')
-    .get(username) as { id: number, name: string, password_hash: string } | undefined
+    .prepare('SELECT id, name, password_hash, login_version FROM users WHERE username = ? AND is_guest = 0')
+    .get(username) as { id: number, name: string, password_hash: string, login_version: number } | undefined
 
   if (!row || !(await verifyPassword(row.password_hash, body?.password ?? ''))) {
     recordLoginFailure(limits)
@@ -16,6 +16,6 @@ export default defineEventHandler(async (event) => {
   }
 
   clearLoginFailures(limits)
-  await setUserSession(event, { user: { id: row.id, name: row.name, role: 'user' } })
+  await setUserSession(event, { user: { id: row.id, name: row.name, role: 'user', v: row.login_version } })
   return { ok: true }
 })

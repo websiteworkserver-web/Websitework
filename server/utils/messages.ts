@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { copyFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, rm, statfs, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { H3Event } from 'h3'
 import { REACTIONS, type ChatMessage, type ReplyPreview } from '#shared/types/chat'
@@ -180,6 +180,22 @@ export function seenUpTo(event: H3Event, userId: number, from: 'user' | 'admin')
   setResponseHeader(event, 'x-delivered-up-to', String(row.delivered))
 }
 
+// Pictures and voice messages stop before the disk is full, so the chat itself (text) always keeps working.
+// Keeps at least 50 MB, or 5% of the disk, free.
+export async function checkDiskSpace(bytes: number) {
+  let free: number, keep: number
+  try {
+    const disk = await statfs(dataDir)
+    free = disk.bavail * disk.bsize
+    keep = Math.max(50 * 1024 * 1024, disk.blocks * disk.bsize * 0.05)
+  } catch {
+    return // can't tell on this computer: carry on
+  }
+  if (free - bytes < keep) {
+    throw createError({ statusCode: 507, statusMessage: 'The server is out of room for pictures and voice messages right now. Text messages still work.' })
+  }
+}
+
 // Reads the form a page sends (text and/or one picture, or one voice message), saves it, and returns the new message.
 export async function saveMessageFromForm(event: H3Event, userId: number, sender: 'user' | 'admin') {
   const parts = (await readMultipartFormData(event)) ?? []
@@ -192,6 +208,7 @@ export async function saveMessageFromForm(event: H3Event, userId: number, sender
     if (!ext) throw createError({ statusCode: 400, statusMessage: 'Please send a JPG, PNG, GIF or WebP picture' })
     if (file.data.length > MAX_IMAGE_BYTES) throw createError({ statusCode: 400, statusMessage: 'Pictures must be under 5 MB' })
     if (sender === 'user') checkDailyPictures(event, userId)
+    await checkDiskSpace(file.data.length)
     imageName = `${randomUUID()}.${ext}`
     await writeFile(join(uploadsDir, imageName), file.data)
   }
@@ -208,6 +225,7 @@ export async function saveMessageFromForm(event: H3Event, userId: number, sender
     const ms = Number(parts.find(p => p.name === 'duration')?.data.toString('utf8'))
     audioMs = Math.round(Math.min(Math.max(Number.isFinite(ms) ? ms : 0, 0), MAX_VOICE_MS + 5000))
     wave = (parts.find(p => p.name === 'wave')?.data.toString('utf8') ?? '').replace(/[^0-9]/g, '').slice(0, 64)
+    await checkDiskSpace(voice.data.length)
     audioName = `${randomUUID()}.${ext}`
     await writeFile(join(uploadsDir, audioName), voice.data)
   }

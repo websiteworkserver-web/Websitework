@@ -20,6 +20,9 @@ export default defineEventHandler(async (event) => {
     row = db.prepare('SELECT invite_code AS code FROM users WHERE id = ?').get(user.id) as { code: string | null }
   }
 
+  // Friends who joined with the link: first names only, newest first.
+  const friends = (db.prepare('SELECT name, created_at FROM users WHERE invited_by = ? ORDER BY created_at DESC LIMIT 100').all(user.id) as unknown as { name: string, created_at: number }[])
+    .map(f => ({ name: f.name.trim().split(/\s+/)[0] ?? '', joinedAt: f.created_at }))
   const { joined } = db.prepare('SELECT COUNT(*) AS joined FROM users WHERE invited_by = ?').get(user.id) as { joined: number }
-  return { code: row.code, joined }
+  return { code: row.code, joined, friends }
 })

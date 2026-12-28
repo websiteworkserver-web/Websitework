@@ -20,6 +20,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: `Materials is full (${MAX_MATERIALS} pictures). Delete one to add another.` })
   }
 
+  await checkDiskSpace(file.data.length)
   const name = `${randomUUID()}.${ext}`
   await writeFile(join(materialsDir, name), file.data)
   db.prepare('INSERT INTO materials (file, created_at) VALUES (?, ?)').run(name, Date.now())

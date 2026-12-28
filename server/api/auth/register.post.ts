@@ -11,7 +11,10 @@ export default defineEventHandler(async (event) => {
     invitedBy = inviter?.id ?? null
   }
 
+  // A script can't make hundreds of accounts: at most 10 new accounts an hour from one phone or network.
+  speedLimit(`signup:${deviceOf(event)}`, 10, HOUR, 'Too many new accounts from this phone. Please try again in an hour.')
+
   const id = await createAccount(event, account, invitedBy, 'Signed up')
-  await setUserSession(event, { user: { id, name: account.name, role: 'user' } })
+  await setUserSession(event, { user: { id, name: account.name, role: 'user', v: 0 } })
   return { ok: true }
 })

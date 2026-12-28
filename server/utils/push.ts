@@ -1,6 +1,7 @@
 // Phone and computer notifications ("web push").
 // Each device that turns them on is saved in push_devices; user 0 is the admin.
 import type { H3Event } from 'h3'
+import type { User } from '#auth-utils'
 import { generateVAPIDKeys, sendNotification } from 'web-push'
 
 // The site's own key pair for sending notifications. Made once, then kept in the database.
@@ -41,11 +42,33 @@ export function notify(event: H3Event, userId: number, note: { title: string, bo
   event.waitUntil(sendToDevices(event, userId, note))
 }
 
+// Which login saved a device: the password version for players, the login key for staff and management.
+export function loginTag(user: User) {
+  return user.role === 'admin' ? (user.key ?? '') : String(user.v ?? 0)
+}
+
+// Devices saved by a login that has stopped working (new password) get no more notifications, and are forgotten.
+function workingDevices(event: H3Event, userId: number) {
+  const db = useDb()
+  let tags: string[]
+  if (userId === 0) {
+    // Staff phones saved before logins had keys belong to the staff login as it is now.
+    db.prepare('UPDATE push_devices SET login_tag = ? WHERE user_id = 0 AND login_tag IS NULL').run(staffKey(event, false))
+    tags = workingStaffKeys(event)
+  } else {
+    const row = db.prepare('SELECT login_version FROM users WHERE id = ?').get(userId) as { login_version: number } | undefined
+    tags = row ? [String(row.login_version)] : []
+    // Players' phones saved before this belong to their first password.
+    db.prepare(`UPDATE push_devices SET login_tag = '0' WHERE user_id = ? AND login_tag IS NULL`).run(userId)
+  }
+  const marks = tags.map(() => '?').join(',') || "''"
+  db.prepare(`DELETE FROM push_devices WHERE user_id = ? AND login_tag NOT IN (${marks})`).run(userId, ...tags)
+  return db.prepare('SELECT endpoint, p256dh, auth FROM push_devices WHERE user_id = ?').all(userId) as unknown as Device[]
+}
+
 // Sends to every device of one person and says how many got it. The test button waits for this.
 export async function sendToDevices(event: H3Event, userId: number, note: { title: string, body: string, url: string, id?: number, test?: boolean }) {
-  const devices = useDb()
-    .prepare('SELECT endpoint, p256dh, auth FROM push_devices WHERE user_id = ?')
-    .all(userId) as unknown as Device[]
+  const devices = workingDevices(event, userId)
 
   // Notification services (Apple's especially) want a real contact for the sender: the site's own https address.
   // Railway answers on https but passes the request on as http, so read the original address from its headers.

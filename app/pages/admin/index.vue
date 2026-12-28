@@ -103,8 +103,18 @@ useHead(() => ({ title: totalUnread.value ? `(${totalUnread.value}) Admin inbox`
 const settingsOpen = ref(false)
 useClearOnOpen()
 
+// News for players (staff and management), and Kylie's photo (management only).
+const newsOpen = ref(false)
+const kylieOpen = ref(false)
+const { photo: kylie } = useKyliePhoto()
+const headerNote = computed(() => [user.value?.manager ? 'Management' : '', totalUnread.value ? `${totalUnread.value} new` : ''].filter(Boolean).join(', '))
+
 // The admin's own nickname for the open person, shown in the inbox in place of their name.
 const nicknameOpen = ref(false)
+function photoRemoved() {
+  if (selected.value) selected.value.photo = null
+  loadInbox()
+}
 function nicknameSaved(nickname: string | null) {
   const c = selected.value
   if (c) {
@@ -164,22 +174,35 @@ async function logout() {
 <template>
   <div class="flex h-[var(--app-height,100dvh)] flex-col">
     <!-- On phones an open chat gets the whole screen, like Messenger; the back arrow returns here. -->
-    <header class="items-center gap-3 bg-blue-600 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white md:flex" :class="selectedId ? 'hidden' : 'flex'">
-      <span class="text-lg font-semibold">Admin inbox</span>
-      <span v-if="user?.manager" class="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium">Management</span>
-      <span v-if="totalUnread" class="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-blue-700">{{ totalUnread }} new</span>
-      <button class="ml-auto rounded-full p-2.5 text-blue-50 hover:bg-white/15" aria-label="Notification settings" @click="settingsOpen = true">
+    <header class="items-center gap-1 bg-blue-600 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white md:flex" :class="selectedId ? 'hidden' : 'flex'">
+      <div class="mr-auto min-w-0">
+        <p class="text-lg font-semibold leading-tight">Admin inbox</p>
+        <p v-if="headerNote" class="truncate text-xs text-blue-100">{{ headerNote }}</p>
+      </div>
+      <button class="flex shrink-0 items-center gap-1.5 rounded-full p-2.5 text-sm font-medium text-blue-50 hover:bg-white/15 sm:px-3.5" aria-label="News for players" @click="newsOpen = true">
+        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z" /></svg>
+        <span class="hidden sm:inline">News</span>
+      </button>
+      <button v-if="user?.manager" class="relative mx-1 h-10 w-10 shrink-0 rounded-full" aria-label="Kylie’s photo" @click="kylieOpen = true">
+        <img :src="kylie" alt="" class="h-10 w-10 rounded-full bg-amber-100 object-cover ring-2 ring-white/40">
+        <span class="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-white text-blue-700 ring-2 ring-blue-600">
+          <svg viewBox="0 0 24 24" class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+        </span>
+      </button>
+      <button class="shrink-0 rounded-full p-2.5 text-blue-50 hover:bg-white/15" aria-label="Notification settings" @click="settingsOpen = true">
         <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
           <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </svg>
       </button>
-      <button class="rounded-full px-4 py-2.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">Log out</button>
+      <button class="shrink-0 rounded-full px-3 py-2.5 text-sm text-blue-50 hover:bg-white/15" @click="logout">Log out</button>
     </header>
     <div :class="selectedId ? 'hidden md:block' : ''"><NotifyBar /></div>
     <ClientOnly><NotifySettings v-model="settingsOpen" /></ClientOnly>
     <ClientOnly><NewAccount v-model="newAccountOpen" :request="newAccountFor" @made="accountMade" /></ClientOnly>
-    <ClientOnly><NicknameDialog v-model="nicknameOpen" :person="selected" @saved="nicknameSaved" /></ClientOnly>
+    <ClientOnly><NicknameDialog v-model="nicknameOpen" :person="selected" @saved="nicknameSaved" @photo-removed="photoRemoved" /></ClientOnly>
+    <ClientOnly><NewsDialog v-model="newsOpen" /></ClientOnly>
+    <ClientOnly v-if="user?.manager"><KyliePhotoDialog v-model="kylieOpen" /></ClientOnly>
     <AccountRequests ref="accountRequests" @create="newAccount" />
 
     <div class="flex min-h-0 flex-1">
@@ -255,7 +278,7 @@ async function logout() {
             :class="c.userId === selectedId ? 'bg-blue-50 hover:bg-blue-50' : ''"
             @click="open(c.userId)"
           >
-            <Avatar :name="c.name" />
+            <Avatar :name="c.name" :photo="c.photo" />
             <div class="min-w-0 flex-1">
               <div class="flex items-baseline gap-2">
                 <span class="truncate font-medium" :class="c.unread ? 'text-slate-900' : 'text-slate-700'">{{ c.name }}</span>
@@ -278,10 +301,11 @@ async function logout() {
         <template v-if="selected">
           <div class="flex items-center gap-3 border-b border-slate-200 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-3">
             <button class="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-blue-600 hover:bg-blue-50 md:hidden" aria-label="Back" @click="closeChat">←</button>
-            <Avatar :name="selected.name" />
+            <Avatar :name="selected.name" :photo="selected.photo" />
             <div class="min-w-0 flex-1">
               <p class="truncate font-semibold leading-tight">{{ selected.name }}</p>
-              <p class="truncate text-xs text-slate-500">{{ [selected.nickname && selected.realName, selected.phone, selected.email].filter(Boolean).join(' · ') || 'Registered user' }}</p>
+              <p v-if="selected.nickname && selected.realName" class="truncate text-xs text-slate-500">{{ selected.realName }}</p>
+              <p v-else-if="!user?.manager" class="truncate text-xs text-slate-500">Registered user</p>
             </div>
             <button
               type="button"
@@ -302,6 +326,16 @@ async function logout() {
               <svg viewBox="0 0 24 24" class="h-5 w-5 sm:h-[18px] sm:w-[18px]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /></svg>
               <span class="hidden sm:inline">Delete</span>
             </button>
+          </div>
+          <div v-if="user?.manager && (selected.phone || selected.email)" class="grid gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3 sm:grid-cols-2">
+            <a v-if="selected.phone" :href="`tel:${selected.phone}`" class="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 hover:border-blue-300">
+              <span class="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Phone</span>
+              <span class="block break-all text-sm font-medium text-slate-900">{{ selected.phone }}</span>
+            </a>
+            <a v-if="selected.email" :href="`mailto:${selected.email}`" class="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 hover:border-blue-300">
+              <span class="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Email</span>
+              <span class="block break-all text-sm font-medium text-slate-900">{{ selected.email }}</span>
+            </a>
           </div>
           <!-- Are you sure? Deleting can't be undone. -->
           <Teleport to="body">

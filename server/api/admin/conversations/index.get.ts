@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   useDb().prepare(`UPDATE messages SET delivered = 1 WHERE sender = 'user' AND delivered = 0`).run()
 
   const rows = useDb().prepare(`
-    SELECT u.id AS userId, COALESCE(u.nickname, u.name) AS name, u.name AS realName, u.nickname, u.email, u.phone,
+    SELECT u.id AS userId, COALESCE(u.nickname, u.name) AS name, u.name AS realName, u.nickname, u.email, u.phone, u.photo,
            last.body AS lastText, last.image AS lastImage, last.audio AS lastAudio, last.sender AS lastSender, last.unsent AS lastUnsent, last.created_at AS lastAt,
            (SELECT COUNT(*) FROM messages m WHERE m.user_id = u.id AND m.sender = 'user' AND m.seen = 0 AND m.unsent = 0 AND m.hidden_admin = 0) AS unread,
            (SELECT COUNT(*) FROM users f WHERE f.invited_by = u.id) AS invited
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
     -- Messages the admin deleted for themselves don't count as the last one.
     JOIN messages last ON last.id = (SELECT MAX(id) FROM messages WHERE user_id = u.id AND hidden_admin = 0)
     ORDER BY last.id DESC
-  `).all() as unknown as (Conversation & { email: string | null, phone: string | null, lastImage: string | null, lastAudio: string | null, lastSender: string, lastUnsent: number })[]
+  `).all() as unknown as (Conversation & { email: string | null, phone: string | null, photo: string | null, lastImage: string | null, lastAudio: string | null, lastSender: string, lastUnsent: number })[]
 
   const preview = (r: (typeof rows)[number]) => {
     if (r.lastUnsent) return r.lastSender === 'admin' ? 'You unsent a message' : `${r.name} unsent a message`
@@ -27,6 +27,7 @@ export default defineEventHandler(async (event) => {
     name: r.name,
     realName: r.realName,
     nickname: r.nickname,
+    photo: photoUrl(r.photo),
     // Only the management login sees how to reach people; staff never get it.
     ...(admin.manager && { email: r.email, phone: r.phone }),
     lastText: preview(r),

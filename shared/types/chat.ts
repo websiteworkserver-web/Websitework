@@ -42,6 +42,7 @@ export interface Conversation {
   name: string // the admin's nickname for them if there is one, otherwise their own name
   realName: string // the name on their account
   nickname: string | null
+  photo?: string | null // their profile photo, if they added one
   email?: string | null // only sent to the management login
   phone?: string | null
   lastText: string

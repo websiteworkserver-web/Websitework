@@ -10,6 +10,10 @@ const props = defineProps<{
   emptyTitle?: string
   emptyText?: string
   otherName?: string // who is on the other side, for "… unsent a message"
+  otherPhoto?: string // their photo, shown next to their messages like Messenger
+  quickReplies?: string[] // one-tap answers above the typing box, after the other side writes
+  waitNote?: boolean // after a few minutes without an answer, say a reply is on its way
+  bottomInset?: boolean // false when tabs sit under the typing box and keep the phone's bottom edge clear
 }>()
 
 const { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove, react } = useChat(() => props.url)
@@ -77,6 +81,34 @@ async function addMaterial(m: Material) {
 }
 
 // ---- Sending ----
+
+// One tap sends a ready-made message (the greeting's starters and the quick answers).
+function quickSend(words: string) {
+  if (sending.value) return
+  error.value = ''
+  atBottom.value = true
+  send(words, null, undefined).catch((err) => {
+    error.value = errorText(err)
+  })
+}
+
+// Quick answers show after the other side's last message, while nothing is being typed.
+const showQuickReplies = computed(() => {
+  const last = messages.value.at(-1)
+  return !!props.quickReplies?.length && !!last && last.sender !== props.me && !last.unsent
+    && !text.value.trim() && !pictures.value.length && !replyingTo.value && !voice.recording.value
+})
+
+// "Kylie will reply soon": the last message is ours, a few minutes old, and no one is typing back yet.
+const now = ref(Date.now())
+let clock: ReturnType<typeof setInterval> | undefined
+onMounted(() => { clock = setInterval(() => { now.value = Date.now() }, 30_000) })
+onBeforeUnmount(() => clearInterval(clock))
+const waiting = computed(() => {
+  const last = messages.value.at(-1)
+  return !!props.waitNote && !!last && last.sender === props.me && !last.pending && !otherTyping.value
+    && now.value - last.createdAt > 3 * 60 * 1000
+})
 
 // Pictures go one after another, so if the internet drops, only the unsent ones stay in the box.
 async function submit() {
@@ -541,11 +573,13 @@ watch(() => messages.value.length, async () => {
     <div ref="scroller" class="chat-backdrop flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5" @scroll.passive="onScroll">
       <p v-if="loading" class="py-10 text-center text-sm text-slate-500">Loading…</p>
       <div v-else-if="!messages.length" class="flex h-full flex-col items-center justify-center px-6 text-center">
-        <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-3xl bg-white text-blue-600 shadow-sm">
-          <svg viewBox="0 0 24 24" class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
-        </div>
-        <p class="font-semibold text-slate-800">{{ emptyTitle ?? 'No messages yet' }}</p>
-        <p class="mt-1 max-w-xs text-sm text-slate-500">{{ emptyText ?? 'Write the first one below.' }}</p>
+        <slot name="empty" :send="quickSend">
+          <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-3xl bg-white text-blue-600 shadow-sm">
+            <svg viewBox="0 0 24 24" class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
+          </div>
+          <p class="font-semibold text-slate-800">{{ emptyTitle ?? 'No messages yet' }}</p>
+          <p class="mt-1 max-w-xs text-sm text-slate-500">{{ emptyText ?? 'Write the first one below.' }}</p>
+        </slot>
       </div>
 
       <div ref="list">
@@ -553,6 +587,9 @@ watch(() => messages.value.length, async () => {
           <p v-if="b.day" class="my-4 text-center text-xs font-medium text-slate-500">{{ b.day }}</p>
 
           <div class="flex animate-arrive" :class="[b.mine ? 'justify-end' : 'justify-start', b.last ? 'mb-3' : 'mb-1']">
+            <span v-if="!b.mine && otherPhoto" class="mr-2 w-7 shrink-0 self-end" aria-hidden="true">
+              <img v-if="b.last" :src="otherPhoto" alt="" class="h-7 w-7 rounded-full bg-amber-100 object-cover">
+            </span>
             <!-- Several pictures sent together -->
             <div v-if="b.items.length > 1" class="w-[80%] max-w-sm">
               <div class="grid gap-1 overflow-hidden rounded-[20px]" :class="b.items.length > 4 ? 'grid-cols-3' : 'grid-cols-2'">
@@ -721,14 +758,35 @@ watch(() => messages.value.length, async () => {
         </p>
         <!-- The other side is typing, like Messenger -->
         <div v-if="otherTyping" class="mb-3 flex animate-arrive justify-start" role="status" aria-label="Typing">
+          <img v-if="otherPhoto" :src="otherPhoto" alt="" class="mr-2 h-7 w-7 shrink-0 self-end rounded-full bg-amber-100 object-cover">
           <div class="flex items-center gap-1 rounded-[20px] rounded-bl-md bg-white px-4 py-3.5 shadow-sm shadow-slate-900/10">
             <span v-for="i in 3" :key="i" class="typing-dot h-2 w-2 rounded-full bg-slate-400" :style="{ animationDelay: `${(i - 1) * 0.15}s` }" />
           </div>
         </div>
+        <div v-if="waiting" class="mx-auto mb-3 max-w-xs animate-arrive rounded-2xl bg-white px-4 py-3 text-center shadow-sm shadow-slate-900/10" role="status">
+          <p class="text-sm font-semibold text-slate-800">{{ otherName ?? 'They' }} will reply soon</p>
+          <p class="mt-0.5 text-sm text-slate-500">Your message is saved. You can close the app: you’ll get a notification when {{ otherName ? 'she' : 'they' }} answers.</p>
+        </div>
       </div>
     </div>
 
-    <form class="relative border-t border-slate-200/80 bg-white px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3" @submit.prevent="submit">
+    <form
+      class="relative border-t border-slate-200/80 bg-white px-3 pt-3"
+      :class="bottomInset === false ? 'pb-3' : 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'"
+      @submit.prevent="submit"
+    >
+      <!-- One-tap answers, like Messenger's suggestions -->
+      <div v-if="showQuickReplies" class="-mx-3 mb-2 flex gap-2 overflow-x-auto px-3 [scrollbar-width:none]">
+        <button
+          v-for="q in quickReplies"
+          :key="q"
+          type="button"
+          class="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1.5 text-sm font-medium text-blue-700 transition hover:bg-blue-100 active:scale-95"
+          @click="quickSend(q)"
+        >
+          {{ q }}
+        </button>
+      </div>
       <button
         v-if="hasNew"
         type="button"

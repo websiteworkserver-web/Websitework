@@ -16,7 +16,7 @@ const TYPES: Record<string, string> = {
 }
 
 export default defineEventHandler(async (event) => {
-  const { user } = await requireUserSession(event)
+  const user = await requireLogin(event)
   const file = getRouterParam(event, 'file') ?? ''
 
   // Only names we created ourselves (random id + extension), so nobody can read other files.

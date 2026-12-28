@@ -26,11 +26,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Those details don’t match our records. Check your username, email and phone number.' })
   }
 
-  db.prepare('UPDATE users SET password_hash = ?, reset_code_hash = NULL, reset_expires_at = NULL, reset_asked_at = NULL WHERE id = ?')
-    .run(await hashPassword(password), row.id)
+  // The new password logs out every other phone, in case someone else had their login.
+  const { login_version: v } = db
+    .prepare('UPDATE users SET password_hash = ?, login_version = login_version + 1, reset_code_hash = NULL, reset_expires_at = NULL, reset_asked_at = NULL WHERE id = ? RETURNING login_version')
+    .get(await hashPassword(password), row.id) as { login_version: number }
 
   clearLoginFailures(limits)
-  await setUserSession(event, { user: { id: row.id, name: row.name, role: 'user' } })
+  await setUserSession(event, { user: { id: row.id, name: row.name, role: 'user', v } })
   notify(event, 0, { title: adminNameFor(row.id, row.name), body: 'Reset their password', url: '/admin' })
   return { ok: true }
 })

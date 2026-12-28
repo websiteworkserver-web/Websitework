@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
 
   const id = Number(getRouterParam(event, 'id'))
   const db = useDb()
-  const person = db.prepare('SELECT id FROM users WHERE id = ?').get(id)
+  const person = db.prepare('SELECT id, photo FROM users WHERE id = ?').get(id) as { id: number, photo: string | null } | undefined
   if (!id || !person) throw createError({ statusCode: 404, statusMessage: 'This person no longer exists' })
 
   const files = db.prepare('SELECT image, audio FROM messages WHERE user_id = ?').all(id) as { image: string | null, audio: string | null }[]
@@ -28,6 +28,7 @@ export default defineEventHandler(async (event) => {
     throw err
   }
 
+  await removePhotoFile(person.photo)
   for (const { image, audio } of files) {
     for (const file of [image, audio]) if (file) await rm(join(uploadsDir, file), { force: true })
   }

@@ -30,6 +30,7 @@ export default defineEventHandler(async (event) => {
   clearLoginFailures(limits)
 
   // Staff and management stay logged in for 1 week (players get 30 days).
-  await setUserSession(event, { user: { id: 0, name: manager ? 'Management' : 'Admin', role: 'admin', manager, loggedInAt: Date.now() } }, { maxAge: ADMIN_LOGIN_SECONDS })
+  // The key comes from the password: change the password on Railway and every phone logged in with the old one is logged out.
+  await setUserSession(event, { user: { id: 0, name: manager ? 'Management' : 'Admin', role: 'admin', manager, loggedInAt: Date.now(), key: staffKey(event, manager) } }, { maxAge: ADMIN_LOGIN_SECONDS })
   return { ok: true }
 })

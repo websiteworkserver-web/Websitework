@@ -8,6 +8,8 @@ export const dataDir = join(process.cwd(), '.data')
 export const uploadsDir = join(dataDir, 'uploads')
 // The admin's saved pictures (Materials). Kept apart from chat uploads, so the cleanup never erases them.
 export const materialsDir = join(dataDir, 'materials')
+// Profile photos: players' own, and Kylie's. Kept apart from chat uploads, so the cleanup never erases them.
+export const photosDir = join(dataDir, 'photos')
 
 let db: DatabaseSync | undefined
 
@@ -16,6 +18,7 @@ export function useDb() {
 
   mkdirSync(uploadsDir, { recursive: true })
   mkdirSync(materialsDir, { recursive: true })
+  mkdirSync(photosDir, { recursive: true })
   db = new DatabaseSync(join(dataDir, 'chat.db'))
 
   // Two tables: people who chat, and their messages.
@@ -103,6 +106,9 @@ export function useDb() {
   addColumn(db, 'users', 'email', 'TEXT') // asked for when the account is made
   addColumn(db, 'users', 'phone', 'TEXT')
   addColumn(db, 'account_requests', 'email', 'TEXT') // contact holds their phone
+  addColumn(db, 'users', 'login_version', 'INTEGER NOT NULL DEFAULT 0') // goes up with each new password, which logs out older logins
+  addColumn(db, 'users', 'photo', 'TEXT') // their profile photo's file name in .data/photos
+  addColumn(db, 'push_devices', 'login_tag', 'TEXT') // which login saved this device; a stale one gets no more notifications
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_by_invite_code ON users (invite_code)')
   shareDevices(db)
   return db
