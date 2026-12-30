@@ -16,7 +16,7 @@ const props = defineProps<{
   bottomInset?: boolean // false when tabs sit under the typing box and keep the phone's bottom edge clear
 }>()
 
-const { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove, react } = useChat(() => props.url)
+const { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove, react, edit } = useChat(() => props.url)
 
 // Like WhatsApp: under your last message, "Sent", then "Delivered" once it reaches their phone, then "Seen".
 const status = computed(() => {
@@ -112,6 +112,7 @@ const waiting = computed(() => {
 
 // Pictures go one after another, so if the internet drops, only the unsent ones stay in the box.
 async function submit() {
+  if (editing.value) return saveEdit()
   const words = text.value.trim()
   if (sending.value || (!words && !pictures.value.length)) return
   const replyTo = replyPreview()
@@ -174,8 +175,52 @@ function startReply() {
   const m = menuFor.value
   menuFor.value = null
   if (!m) return
+  if (editing.value) stopEdit()
   replyingTo.value = m
   nextTick(() => textBox.value?.focus())
+}
+
+// ---- Edit: like Messenger, your own text message, for 15 minutes after sending ----
+const EDIT_MS = 15 * 60 * 1000
+const editing = ref<ChatMessage | null>(null)
+let draft = '' // what was in the box before editing, put back afterwards
+const canEdit = (m: ChatMessage) => m.sender === props.me && !m.unsent && !m.pending && !m.audio && !!m.text
+  && Date.now() - m.createdAt < EDIT_MS
+
+function startEdit() {
+  const m = menuFor.value
+  menuFor.value = null
+  if (!m) return
+  if (!editing.value) draft = text.value
+  editing.value = m
+  replyingTo.value = null
+  text.value = m.text
+  nextTick(() => {
+    const box = textBox.value
+    box?.focus()
+    box?.setSelectionRange(box.value.length, box.value.length)
+  })
+}
+
+function stopEdit() {
+  editing.value = null
+  text.value = draft
+  draft = ''
+}
+
+async function saveEdit() {
+  const m = editing.value
+  const words = text.value.trim()
+  if (!m || !words) return
+  stopEdit()
+  if (words === m.text) return
+  error.value = ''
+  try {
+    await edit(m, words)
+    showToast('Edited')
+  } catch (err) {
+    error.value = errorText(err)
+  }
 }
 
 // "You" or the other person's name, for "Replying to …" and the quote above a reply.
@@ -495,8 +540,12 @@ async function sendRecording() {
   }
 }
 
+// Like Messenger: on a phone the keyboard's ↵ key starts a new line and the blue arrow sends.
+// On a computer Enter sends, and Shift + Enter starts a new line.
+const onPhone = () => window.matchMedia('(pointer: coarse)').matches
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+  if (e.key === 'Escape' && editing.value) return stopEdit()
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !onPhone()) {
     e.preventDefault()
     submit()
   }
@@ -733,7 +782,7 @@ watch(() => messages.value.length, async () => {
                     >
                       {{ m.kept ? '★ Kept' : '☆ Keep' }}
                     </button>
-                    {{ formatTime(m.createdAt) }}
+                    <span v-if="m.edited" class="mr-1.5 italic">Edited</span>{{ formatTime(m.createdAt) }}
                   </p>
                 </div>
               </div>
@@ -795,6 +844,16 @@ watch(() => messages.value.length, async () => {
       >
         New message ↓
       </button>
+
+      <!-- Editing a message: a bar above the typing box, like Replying -->
+      <div v-if="editing" class="mb-2 flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-2">
+        <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 text-blue-700" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-semibold text-slate-700">Editing message</p>
+          <p class="truncate text-sm text-slate-500">{{ editing.text }}</p>
+        </div>
+        <button type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200" aria-label="Cancel editing" @click="stopEdit">✕</button>
+      </div>
 
       <!-- Replying to a message: like Messenger, a bar above the typing box -->
       <div v-if="replyingTo" class="mb-2 flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-2">
@@ -904,7 +963,7 @@ watch(() => messages.value.length, async () => {
         />
         <!-- Nothing typed: the mic, like Messenger. Something typed: send. -->
         <button
-          v-if="!sending && !text.trim() && !pictures.length"
+          v-if="!editing && !sending && !text.trim() && !pictures.length"
           type="button"
           class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition hover:bg-blue-700 active:scale-95"
           aria-label="Record a voice message"
@@ -921,9 +980,10 @@ watch(() => messages.value.length, async () => {
           type="submit"
           :disabled="sending || (!text.trim() && !pictures.length)"
           class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition hover:bg-blue-700 active:scale-95 disabled:bg-slate-300"
-          aria-label="Send"
+          :aria-label="editing ? 'Save edit' : 'Send'"
         >
-          <svg v-if="sending" viewBox="0 0 24 24" class="h-5 w-5 animate-spin" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 3a9 9 0 1 1-9 9" /></svg>
+          <svg v-if="editing" viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+          <svg v-else-if="sending" viewBox="0 0 24 24" class="h-5 w-5 animate-spin" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 3a9 9 0 1 1-9 9" /></svg>
           <svg v-else viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
         </button>
       </div>
@@ -1008,6 +1068,10 @@ watch(() => messages.value.length, async () => {
               {{ e }}
             </button>
           </div>
+          <button v-if="canEdit(menuFor)" type="button" class="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50" @click="startEdit">
+            <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+            <span class="font-medium text-slate-800">Edit</span>
+          </button>
           <button v-if="!menuFor.unsent" type="button" class="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50" @click="startReply">
             <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v2" /></svg>
             <span class="font-medium text-slate-800">Reply</span>

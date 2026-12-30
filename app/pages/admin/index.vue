@@ -25,7 +25,7 @@ function pickFilter(f: Filter) {
 }
 const filters = computed(() => [
   { id: 'all' as const, label: 'All', count: 0 },
-  { id: 'unread' as const, label: 'Unread', count: conversations.value.filter(c => c.unread).length }
+  { id: 'unread' as const, label: 'Unread', count: conversations.value.filter(isUnread).length }
 ])
 const emptyFilterText: Record<Filter, string> = {
   all: 'Nobody matches that name.',
@@ -40,11 +40,12 @@ const shown = computed(() => {
     if (q && !c.name.toLowerCase().includes(q) && !c.realName.toLowerCase().includes(q)) return false
     // The open chat stays in the list, so it doesn't vanish the moment it's read or answered.
     if (c.userId === selectedId.value) return true
-    if (filter.value === 'unread') return c.unread > 0
+    if (filter.value === 'unread') return isUnread(c)
     return true
   })
 })
-const totalUnread = computed(() => conversations.value.reduce((n, c) => n + c.unread, 0))
+const isUnread = (c: Conversation) => c.unread > 0 || !!c.markedUnread
+const totalUnread = computed(() => conversations.value.reduce((n, c) => n + (c.unread || (c.markedUnread ? 1 : 0)), 0))
 
 const { playDing } = useSound()
 let firstLoad = true
@@ -85,7 +86,10 @@ function open(id: number) {
     }
   }
   const c = conversations.value.find(c => c.userId === id)
-  if (c) c.unread = 0
+  if (c) {
+    c.unread = 0
+    c.markedUnread = false
+  }
 }
 
 let timer: ReturnType<typeof setInterval> | undefined
@@ -111,6 +115,24 @@ const headerNote = computed(() => [user.value?.manager ? 'Management' : '', tota
 
 // The admin's own nickname for the open person, shown in the inbox in place of their name.
 const nicknameOpen = ref(false)
+// Like Messenger: close the chat and leave it bold in the list, to come back to later.
+const toast = ref('')
+async function markUnread() {
+  const person = selected.value
+  if (!person) return
+  closeChat()
+  await nextTick() // the chat stops checking for messages first, or that check would mark it read again
+  person.markedUnread = true
+  try {
+    await $fetch(`/api/admin/conversations/${person.userId}/unread`, { method: 'POST' })
+    toast.value = 'Marked as unread'
+  } catch (err) {
+    person.markedUnread = false
+    toast.value = errorText(err)
+  }
+  setTimeout(() => { toast.value = '' }, 1800)
+}
+
 function photoRemoved() {
   if (selected.value) selected.value.photo = null
   loadInbox()
@@ -281,13 +303,14 @@ async function logout() {
             <Avatar :name="c.name" :photo="c.photo" />
             <div class="min-w-0 flex-1">
               <div class="flex items-baseline gap-2">
-                <span class="truncate font-medium" :class="c.unread ? 'text-slate-900' : 'text-slate-700'">{{ c.name }}</span>
+                <span class="truncate" :class="isUnread(c) ? 'font-bold text-slate-900' : 'font-medium text-slate-700'">{{ c.name }}</span>
                 <span v-if="c.invited" class="shrink-0 rounded-full bg-blue-50 px-2 py-px text-xs text-blue-700">Invited {{ c.invited }}</span>
                 <span class="ml-auto shrink-0 text-xs text-slate-500">{{ formatShort(c.lastAt) }}</span>
               </div>
               <div class="flex items-center gap-2">
                 <span v-if="c.typing" class="truncate text-sm font-medium text-blue-600">typing…</span>
-                <span v-else class="truncate text-sm" :class="c.unread ? 'font-medium text-slate-800' : 'text-slate-500'">{{ c.lastText }}</span>
+                <span v-else class="truncate text-sm" :class="isUnread(c) ? 'font-medium text-slate-800' : 'text-slate-500'">{{ c.lastText }}</span>
+                <span v-if="c.markedUnread" class="ml-auto h-3 w-3 shrink-0 rounded-full bg-blue-600" aria-label="Marked unread" />
                 <span v-if="c.unread" class="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 px-1.5 text-[11px] font-semibold text-white">{{ c.unread }}</span>
               </div>
             </div>
@@ -307,6 +330,16 @@ async function logout() {
               <p v-if="selected.nickname && selected.realName" class="truncate text-xs text-slate-500">{{ selected.realName }}</p>
               <p v-else-if="!user?.manager" class="truncate text-xs text-slate-500">Registered user</p>
             </div>
+            <button
+              type="button"
+              class="flex shrink-0 items-center gap-1.5 rounded-full p-2.5 text-sm font-medium text-blue-700 hover:bg-blue-50 sm:px-3.5 sm:py-2"
+              aria-label="Mark unread"
+              title="Mark unread"
+              @click="markUnread"
+            >
+              <svg viewBox="0 0 24 24" class="h-5 w-5 sm:h-[18px] sm:w-[18px]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5A8 8 0 1 1 12.5 4" /><path d="M9.4 19.1 4 20l1-4.6" /><circle cx="19" cy="5" r="2.5" fill="currentColor" /></svg>
+              <span class="hidden sm:inline">Mark unread</span>
+            </button>
             <button
               type="button"
               class="flex shrink-0 items-center gap-1.5 rounded-full p-2.5 text-sm font-medium text-blue-700 hover:bg-blue-50 sm:px-3.5 sm:py-2"
@@ -366,5 +399,6 @@ async function logout() {
         </div>
       </section>
     </div>
+    <p v-if="toast" class="pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg" role="status">{{ toast }}</p>
   </div>
 </template>

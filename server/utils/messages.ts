@@ -38,10 +38,11 @@ interface MessageRow {
   react_user: string | null
   react_admin: string | null
   forwarded: number
+  edited_at: number | null
   created_at: number
 }
 
-const COLUMNS = 'id, sender, body, image, audio, audio_ms, audio_wave, keep, unsent, reply_to, react_user, react_admin, forwarded, created_at'
+const COLUMNS = 'id, sender, body, image, audio, audio_ms, audio_wave, keep, unsent, reply_to, react_user, react_admin, forwarded, edited_at, created_at'
 
 // Looks up the messages that these rows reply to, in one go.
 function replyPreviews(rows: MessageRow[]) {
@@ -89,7 +90,8 @@ function toChatMessage(row: MessageRow, forAdmin: boolean, replies: Map<number, 
     ...(forAdmin && { kept: row.keep === 1 }),
     ...(reply && { replyTo: reply }),
     ...(reactions && { reactions }),
-    ...(row.forwarded === 1 && !row.unsent && { forwarded: true })
+    ...(row.forwarded === 1 && !row.unsent && { forwarded: true }),
+    ...(row.edited_at && !row.unsent && { edited: true })
   }
 }
 
@@ -122,6 +124,27 @@ export function reactToMessage(id: number, by: 'user' | 'admin', userId: number 
   }
   db.prepare(`UPDATE messages SET ${by === 'admin' ? 'react_admin' : 'react_user'} = ?, changed_at = ? WHERE id = ?`).run(emoji, Date.now(), id)
   return { emoji }
+}
+
+// Like Messenger: the sender can change the words of their own text message for 15 minutes.
+// The first version is kept out of sight (original_body), so chat text is never lost.
+export const EDIT_MINUTES = 15
+export function editMessage(id: number, by: 'user' | 'admin', userId: number | null, text: string) {
+  const words = String(text ?? '').trim().slice(0, 4000)
+  if (!words) throw createError({ statusCode: 400, statusMessage: 'Type something, or delete the message instead' })
+  const db = useDb()
+  const row = db.prepare('SELECT user_id, sender, body, image, audio, unsent, created_at FROM messages WHERE id = ?').get(id) as
+    { user_id: number, sender: string, body: string, image: string | null, audio: string | null, unsent: number, created_at: number } | undefined
+  if (!row || row.unsent || (userId !== null && row.user_id !== userId)) throw createError({ statusCode: 404, statusMessage: 'This message is gone' })
+  if (row.sender !== by) throw createError({ statusCode: 403, statusMessage: 'You can only edit your own messages' })
+  if (row.audio || (row.image && !row.body)) throw createError({ statusCode: 400, statusMessage: 'Only text can be edited' })
+  if (Date.now() - row.created_at > EDIT_MINUTES * 60_000) {
+    throw createError({ statusCode: 400, statusMessage: `Messages can only be edited for ${EDIT_MINUTES} minutes after sending` })
+  }
+  if (words === row.body) return { text: words }
+  const now = Date.now()
+  db.prepare('UPDATE messages SET original_body = COALESCE(original_body, body), body = ?, edited_at = ?, changed_at = ? WHERE id = ?').run(words, now, now, id)
+  return { text: words }
 }
 
 // "Delete for me" hides a message from the person deleting it; the other side still sees it.

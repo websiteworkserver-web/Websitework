@@ -182,6 +182,19 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     }
   }
 
+  // Changes the words of our own message. Shows at once, and goes back if the server says no.
+  async function edit(message: ChatMessage, text: string) {
+    const before = messages.value
+    messages.value = before.map(m => m.id === message.id ? { ...m, text, edited: true } : m)
+    const base = session.user.value?.role === 'admin' ? '/api/admin/messages' : '/api/messages'
+    try {
+      await $fetch(`${base}/${message.id}/edit`, { method: 'POST', body: { text } })
+    } catch (err) {
+      messages.value = before
+      throw err
+    }
+  }
+
   // Start again whenever the conversation changes (admin clicking another person).
   watch(() => toValue(url), async (u) => {
     clearInterval(timer)
@@ -205,5 +218,5 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
 
   onBeforeUnmount(() => clearInterval(timer))
 
-  return { messages: shown, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove, react }
+  return { messages: shown, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove, react, edit }
 }

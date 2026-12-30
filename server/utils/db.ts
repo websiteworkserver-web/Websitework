@@ -108,6 +108,9 @@ export function useDb() {
   addColumn(db, 'account_requests', 'email', 'TEXT') // contact holds their phone
   addColumn(db, 'users', 'login_version', 'INTEGER NOT NULL DEFAULT 0') // goes up with each new password, which logs out older logins
   addColumn(db, 'users', 'photo', 'TEXT') // their profile photo's file name in .data/photos
+  addColumn(db, 'messages', 'edited_at', 'INTEGER') // when the sender last changed the words
+  addColumn(db, 'messages', 'original_body', 'TEXT') // the words as first sent, kept when a message is edited
+  addColumn(db, 'users', 'marked_unread', 'INTEGER NOT NULL DEFAULT 0') // staff marked this chat unread, to come back to it
   addColumn(db, 'push_devices', 'login_tag', 'TEXT') // which login saved this device; a stale one gets no more notifications
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_by_invite_code ON users (invite_code)')
   shareDevices(db)

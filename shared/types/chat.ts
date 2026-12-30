@@ -26,6 +26,7 @@ export interface ChatMessage {
   replyTo?: ReplyPreview // the message this one answers
   reactions?: { user?: string, admin?: string } // each side can leave one emoji
   forwarded?: boolean // copied here from another chat
+  edited?: boolean // the sender changed the words after sending
   pending?: boolean // only in the browser: shown at once while it is still on its way to the server
   key?: number // only in the browser: keeps the bubble the same on screen when the sent copy replaces the pending one
 }
@@ -48,6 +49,7 @@ export interface Conversation {
   lastText: string
   lastAt: number
   unread: number // messages from this user the admin has not opened yet
+  markedUnread?: boolean // staff marked the chat unread to come back to it (and nothing new is unread)
   typing: boolean // this visitor is typing right now
   invited: number // friends who got an account through this visitor's invite link
 }
