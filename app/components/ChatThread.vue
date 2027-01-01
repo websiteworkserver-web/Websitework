@@ -3,6 +3,8 @@
 import { REACTIONS, type ChatMessage, type Conversation, type Material, type ReplyPreview } from '#shared/types/chat'
 import type { PictureAction } from './PictureMenu.vue'
 import type { ViewerAction } from './PictureViewer.vue'
+import type { VideoAction } from './VideoPlayer.vue'
+import type { VideoInfo } from '~/utils/videoInfo'
 
 const props = defineProps<{
   url: string | null // API address of this conversation
@@ -16,7 +18,7 @@ const props = defineProps<{
   bottomInset?: boolean // false when tabs sit under the typing box and keep the phone's bottom edge clear
 }>()
 
-const { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove, react, edit } = useChat(() => props.url)
+const { messages, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, sendVideo, toggleKeep, remove, react, edit } = useChat(() => props.url)
 
 // Like WhatsApp: under your last message, "Sent", then "Delivered" once it reaches their phone, then "Seen".
 const status = computed(() => {
@@ -31,7 +33,8 @@ const text = ref('')
 // "typing…" for the other side: on while there's text in the box, off when it's cleared or the page closes.
 watch(text, t => typing(!!t.trim()))
 onBeforeUnmount(() => typing(false))
-const pictures = ref<{ file: File, preview: string }[]>([])
+// Pictures and videos waiting above the typing box. A video also carries its length, shape and still.
+const pictures = ref<{ file: File, preview: string, video?: VideoInfo }[]>([])
 const sending = ref(false)
 const progress = ref('')
 const error = ref('')
@@ -41,23 +44,37 @@ const scroller = ref<HTMLElement>()
 const list = ref<HTMLElement>()
 const viewer = ref<{ open: (picture: string) => void }>()
 
-// ---- Choosing pictures ----
+// ---- Choosing pictures and videos ----
 
-function addPictures(files: Iterable<File>) {
-  for (const file of files) {
-    if (file.type.startsWith('image/')) pictures.value.push({ file, preview: URL.createObjectURL(file) })
+const videoWarning = ref('')
+let warningTimer: ReturnType<typeof setTimeout> | undefined
+
+async function addPictures(files: Iterable<File>) {
+  for (const file of [...files]) {
+    if (file.type.startsWith('image/')) {
+      pictures.value.push({ file, preview: URL.createObjectURL(file) })
+    } else if (isVideo(file)) {
+      if (file.size > MAX_VIDEO_BYTES) {
+        videoWarning.value = `It's ${sizeMb(file.size)} MB. Videos can be up to ${MAX_VIDEO_MB} MB, about 1 minute. Try a shorter clip.`
+        clearTimeout(warningTimer)
+        warningTimer = setTimeout(() => { videoWarning.value = '' }, 7000)
+        continue
+      }
+      const info = await readVideo(file)
+      pictures.value.push({ file, preview: info.poster ? URL.createObjectURL(info.poster) : '', video: info })
+    }
   }
 }
 
 function removePicture(i: number) {
   const [gone] = pictures.value.splice(i, 1)
-  if (gone) URL.revokeObjectURL(gone.preview)
+  if (gone?.preview) URL.revokeObjectURL(gone.preview)
 }
 
 function onPick(e: Event) {
   const input = e.target as HTMLInputElement
   addPictures(input.files ?? [])
-  input.value = '' // so the same picture can be picked again
+  input.value = '' // so the same picture or video can be picked again
 }
 
 function onDrop(e: DragEvent) {
@@ -65,7 +82,10 @@ function onDrop(e: DragEvent) {
   addPictures(e.dataTransfer?.files ?? [])
 }
 
-onBeforeUnmount(() => pictures.value.forEach(p => URL.revokeObjectURL(p.preview)))
+onBeforeUnmount(() => {
+  pictures.value.forEach(p => p.preview && URL.revokeObjectURL(p.preview))
+  clearTimeout(warningTimer)
+})
 
 // Admin only: drop one of the saved pictures (Materials) into the message, ready to send.
 const materialsOpen = ref(false)
@@ -110,7 +130,7 @@ const waiting = computed(() => {
     && now.value - last.createdAt > 3 * 60 * 1000
 })
 
-// Pictures go one after another, so if the internet drops, only the unsent ones stay in the box.
+// Pictures and videos go one after another, so if the internet drops, only the unsent ones stay in the box.
 async function submit() {
   if (editing.value) return saveEdit()
   const words = text.value.trim()
@@ -138,7 +158,9 @@ async function submit() {
     for (let n = 1; pictures.value.length; n++) {
       if (total > 1) progress.value = `Sending ${n} of ${total}…`
       const caption = total === 1 ? words : ''
-      await send(caption, pictures.value[0]!.file, n === 1 ? replyTo : undefined)
+      const item = pictures.value[0]!
+      if (item.video) await sendVideo(caption, item.file, { ...item.video, preview: item.preview }, n === 1 ? replyTo : undefined)
+      else await send(caption, item.file, n === 1 ? replyTo : undefined)
       if (caption) wordsSent = true
       removePicture(0)
     }
@@ -168,7 +190,7 @@ const textBox = ref<HTMLTextAreaElement>()
 
 function replyPreview(m = replyingTo.value): ReplyPreview | undefined {
   if (!m) return undefined
-  return { id: m.id, sender: m.sender, text: m.text.slice(0, 200), image: m.image, audio: !!m.audio, unsent: !!m.unsent }
+  return { id: m.id, sender: m.sender, text: m.text.slice(0, 200), image: m.image ?? m.videoPoster ?? null, audio: !!m.audio, ...(hasVideo(m) && { video: true }), unsent: !!m.unsent }
 }
 
 function startReply() {
@@ -225,8 +247,8 @@ async function saveEdit() {
 
 // "You" or the other person's name, for "Replying to …" and the quote above a reply.
 const whoWrote = (sender: 'user' | 'admin') => sender === props.me ? 'yourself' : (props.otherName ?? 'them')
-const quoteText = (r: { text: string, image: string | null, audio: boolean | string | null | undefined, unsent?: boolean }) =>
-  r.unsent ? 'Message unsent' : r.text || (r.audio ? '🎤 Voice message' : r.image ? '📷 Photo' : '')
+const quoteText = (r: { text: string, image: string | null, audio: boolean | string | null | undefined, video?: boolean | string | null, unsent?: boolean }) =>
+  r.unsent ? 'Message unsent' : r.text || (r.audio ? '🎤 Voice message' : r.video != null && r.video !== false ? '🎥 Video' : r.image ? '📷 Photo' : '')
 
 // Tapping a quote jumps to the message it answers, and makes it flash.
 function jumpTo(id: number) {
@@ -261,12 +283,13 @@ const { savePicture } = useSavePicture()
 async function saveChosen() {
   const m = menuFor.value
   menuFor.value = null
-  if (!m?.image) return
+  const file = m?.image ?? m?.video
+  if (!file) return
   try {
-    const result = await savePicture(m.image)
+    const result = await savePicture(file)
     if (result === 'saved') showToast('Saved')
   } catch {
-    error.value = 'Could not save the picture. Open it and try again.'
+    error.value = m?.video ? 'Could not save the video. Try again.' : 'Could not save the picture. Open it and try again.'
   }
 }
 
@@ -320,9 +343,10 @@ async function forwardTo(person: Conversation) {
 
 async function shareMessage(m: ChatMessage) {
   try {
-    if (m.image || m.audio) {
-      const blob = await (await fetch((m.image ?? m.audio)!)).blob()
-      const ext = blob.type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg'
+    const attached = m.image ?? m.audio ?? m.video
+    if (attached) {
+      const blob = await (await fetch(attached)).blob()
+      const ext = blob.type.split('/')[1]?.replace('jpeg', 'jpg').replace('quicktime', 'mov') ?? 'jpg'
       const file = new File([blob], `kylie-chat.${ext}`, { type: blob.type })
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], ...(m.text && { text: m.text }) })
@@ -500,6 +524,41 @@ onBeforeUnmount(() => {
   clearTimeout(pressTimer)
   clearTimeout(toastTimer)
 })
+
+// ---- Videos: tap one to watch it full screen ----
+
+const hasVideo = (m: ChatMessage) => m.video !== undefined && m.video !== null
+const { data: eraseDays } = useFetch<{ videos: number }>('/api/erase-days', { key: 'erase-days' })
+const watchingId = ref<number | null>(null)
+const watching = computed(() => watchingId.value === null ? null : messages.value.find(m => m.id === watchingId.value && !m.unsent) ?? null)
+
+// A video bubble's shape follows the video, kept between tall (9:16) and wide (16:9).
+function videoShape(m: ChatMessage) {
+  const ratio = Math.min(Math.max(m.videoRatio || 9 / 16, 9 / 16), 16 / 9)
+  return { aspectRatio: String(ratio), width: ratio < 1 ? '14rem' : '17rem' }
+}
+
+function openVideo(m: ChatMessage) {
+  if (longPressed) {
+    longPressed = false
+    return
+  }
+  if (m.pending || !m.video) return
+  watchingId.value = m.id
+}
+
+function onVideoAction(kind: VideoAction) {
+  const m = watching.value
+  if (!m) return
+  if (kind === 'keep') return keep(m)
+  menuFor.value = m
+  switch (kind) {
+    case 'react': return // the message menu opens, with the reactions at the top
+    case 'reply': return startReply()
+    case 'forward': return startForward()
+    case 'save': return saveChosen()
+  }
+}
 
 const unsentNote = (m: ChatMessage) => m.sender === props.me ? 'You unsent a message' : `${props.otherName ?? 'They'} unsent a message`
 
@@ -754,6 +813,34 @@ watch(() => messages.value.length, async () => {
                 <button v-if="m.image" type="button" class="block w-full" :class="m.replyTo || m.forwarded ? 'mt-2' : ''" aria-label="Open picture" @click="openPicture(m)">
                   <img :src="m.image" :data-pic="m.id" alt="Shared picture" draggable="false" class="max-h-80 min-h-24 w-full min-w-40 object-cover" :class="picMenu?.m.id === m.id ? 'invisible' : ''">
                 </button>
+                <!-- A video: its still with ▶ and its length; while it goes up, a ring that fills -->
+                <button
+                  v-if="hasVideo(m)"
+                  type="button"
+                  class="relative block max-w-full overflow-hidden bg-slate-800"
+                  :class="m.replyTo || m.forwarded ? 'mt-2' : ''"
+                  :style="videoShape(m)"
+                  :aria-label="m.pending ? 'Video sending' : 'Play video'"
+                  @click="openVideo(m)"
+                >
+                  <img v-if="m.videoPoster" :src="m.videoPoster" alt="" draggable="false" class="absolute inset-0 h-full w-full object-cover" :class="m.pending ? 'brightness-60' : ''">
+                  <!-- No still (the phone that sent it couldn't make one): the video shows its own first moment -->
+                  <video v-else-if="m.video" :src="`${m.video}#t=0.1`" muted playsinline preload="metadata" class="pointer-events-none absolute inset-0 h-full w-full object-cover" aria-hidden="true" />
+                  <template v-if="m.pending">
+                    <svg viewBox="0 0 56 56" class="absolute left-1/2 top-1/2 h-14 w-14 -translate-x-1/2 -translate-y-1/2" aria-hidden="true">
+                      <circle cx="28" cy="28" r="24" fill="rgb(0 0 0 / 0.35)" stroke="rgb(255 255 255 / 0.3)" stroke-width="4" />
+                      <circle cx="28" cy="28" r="24" fill="none" stroke="white" stroke-width="4" stroke-linecap="round" stroke-dasharray="150.8" :stroke-dashoffset="150.8 * (1 - (m.progress ?? 0) / 100)" transform="rotate(-90 28 28)" class="transition-[stroke-dashoffset] duration-300" />
+                    </svg>
+                    <span class="absolute inset-x-0 top-[calc(50%+2.25rem)] text-center text-xs font-medium text-white" role="status">Sending… {{ m.progress ?? 0 }}%</span>
+                  </template>
+                  <span v-else class="absolute left-1/2 top-1/2 flex h-13 w-13 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-white/70 bg-black/50 backdrop-blur-sm">
+                    <svg viewBox="0 0 24 24" class="ml-0.5 h-5 w-5" fill="white" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+                  </span>
+                  <span v-if="m.videoMs" class="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] text-white">
+                    <svg viewBox="0 0 24 24" class="h-3 w-3" fill="white" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3z" /></svg>
+                    {{ voiceTime(m.videoMs) }}
+                  </span>
+                </button>
                 <div class="px-3.5 py-2">
                   <VoiceNote v-if="m.audio" :src="m.audio" :ms="m.audioMs ?? 0" :wave="m.wave" :mine="b.mine" class="pt-0.5" />
                   <p v-if="m.text" class="whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -777,7 +864,7 @@ watch(() => messages.value.length, async () => {
                       class="mr-2 py-1 hover:underline"
                       :class="m.kept ? 'font-semibold' : ''"
                       :aria-pressed="!!m.kept"
-                      :title="m.audio ? 'Kept voice messages are never erased' : 'Kept pictures are never erased'"
+                      :title="m.audio ? 'Kept voice messages are never erased' : hasVideo(m) ? 'Kept videos are never erased' : 'Kept pictures are never erased'"
                       @click="keep(m)"
                     >
                       {{ m.kept ? '★ Kept' : '☆ Keep' }}
@@ -862,18 +949,25 @@ watch(() => messages.value.length, async () => {
           <p class="text-xs font-semibold text-slate-700">Replying to {{ whoWrote(replyingTo.sender) }}</p>
           <p class="truncate text-sm text-slate-500">{{ quoteText(replyingTo) }}</p>
         </div>
-        <img v-if="replyingTo.image" :src="replyingTo.image" alt="" class="h-10 w-10 shrink-0 rounded-lg object-cover">
+        <img v-if="replyingTo.image ?? replyingTo.videoPoster" :src="(replyingTo.image ?? replyingTo.videoPoster)!" alt="" class="h-10 w-10 shrink-0 rounded-lg object-cover">
         <button type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200" aria-label="Cancel reply" @click="replyingTo = null">✕</button>
       </div>
 
       <div v-if="pictures.length" class="mb-2 flex gap-3 overflow-x-auto pb-1 pr-2 pt-2">
-        <div v-for="(p, i) in pictures" :key="p.preview" class="relative shrink-0">
-          <img :src="p.preview" alt="Picture to send" class="h-20 w-20 rounded-2xl bg-slate-100 object-cover" :class="sending ? 'opacity-60' : ''">
+        <div v-for="(p, i) in pictures" :key="p.preview || p.file.name + i" class="relative shrink-0">
+          <img v-if="p.preview" :src="p.preview" :alt="p.video ? 'Video to send' : 'Picture to send'" class="h-20 w-20 rounded-2xl bg-slate-100 object-cover" :class="sending ? 'opacity-60' : ''">
+          <div v-else class="flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-800 text-white" :class="sending ? 'opacity-60' : ''" role="img" aria-label="Video to send">
+            <svg viewBox="0 0 24 24" class="h-7 w-7" fill="white" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+          </div>
+          <span v-if="p.video" class="absolute bottom-1 right-1 flex items-center gap-0.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
+            <svg viewBox="0 0 24 24" class="h-2.5 w-2.5" fill="white" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3z" /></svg>
+            {{ voiceTime(p.video.ms) }}
+          </span>
           <button
             v-if="!sending"
             type="button"
             class="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-xs text-white ring-2 ring-white"
-            aria-label="Remove picture"
+            :aria-label="p.video ? 'Remove video' : 'Remove picture'"
             @click="removePicture(i)"
           >
             ✕
@@ -883,6 +977,14 @@ watch(() => messages.value.length, async () => {
       <p v-if="progress" class="mb-2 text-sm text-slate-500" role="status">{{ progress }}</p>
       <p v-if="toast" class="absolute -top-12 left-1/2 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-lg" role="status">{{ toast }}</p>
       <p v-if="error" class="mb-2 text-sm text-red-600" role="alert">{{ error }}</p>
+      <!-- A video over 50 MB: a friendly card that goes away by itself -->
+      <div v-if="videoWarning" class="absolute inset-x-4 bottom-full mb-3 flex items-start gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-white shadow-lg" role="alert">
+        <p class="min-w-0 flex-1 text-sm leading-snug">
+          <span class="mb-0.5 block font-semibold">This video is too long to send</span>
+          {{ videoWarning }}
+        </p>
+        <button type="button" class="-mr-1 shrink-0 rounded-full p-1 text-white/70 hover:text-white" aria-label="Close" @click="videoWarning = ''">✕</button>
+      </div>
 
       <!-- Recording a voice message -->
       <div v-if="voice.recording.value" class="flex items-center gap-2" role="status" aria-label="Recording a voice message">
@@ -923,13 +1025,13 @@ watch(() => messages.value.length, async () => {
       </div>
 
       <div v-else class="flex items-end gap-2">
-        <input ref="fileInput" type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" class="hidden" @change="onPick">
+        <input ref="fileInput" type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/quicktime,video/webm,video/*" class="hidden" @change="onPick">
         <button
           type="button"
           :disabled="sending"
           class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700 transition hover:bg-blue-100 active:scale-95 disabled:opacity-50"
-          aria-label="Add pictures"
-          title="Add pictures"
+          aria-label="Add pictures or videos"
+          title="Add pictures or videos"
           @click="fileInput?.click()"
         >
           <svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -990,7 +1092,7 @@ watch(() => messages.value.length, async () => {
     </form>
 
     <div v-if="dragging" class="pointer-events-none absolute inset-3 flex items-center justify-center rounded-3xl border-2 border-dashed border-blue-500 bg-blue-50/95 font-semibold text-blue-700">
-      Drop pictures here
+      Drop pictures or videos here
     </div>
 
     <PictureViewer
@@ -999,6 +1101,18 @@ watch(() => messages.value.length, async () => {
       :chat="me === 'admin'"
       :info="pictureInfo"
       @action="onViewerAction"
+    />
+
+    <VideoPlayer
+      v-if="watching"
+      :key="watching.id"
+      :message="watching"
+      :from="watching.sender === me ? 'You' : (otherName ?? 'Them')"
+      :me="me"
+      :can-forward="me === 'admin' || canShare"
+      :video-days="eraseDays?.videos ?? 0"
+      @action="onVideoAction"
+      @close="watchingId = null"
     />
 
     <!-- Admin: pick a saved picture from Materials -->
@@ -1051,7 +1165,7 @@ watch(() => messages.value.length, async () => {
       >
         <div class="w-full max-w-sm overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:rounded-3xl">
           <p class="truncate border-b border-slate-100 px-5 py-3 text-center text-sm text-slate-500">
-            {{ menuFor.unsent ? unsentNote(menuFor) : menuFor.audio ? '🎤 Voice message' : menuFor.text || '📷 Photo' }}
+            {{ menuFor.unsent ? unsentNote(menuFor) : menuFor.audio ? '🎤 Voice message' : menuFor.text || (hasVideo(menuFor) ? '🎥 Video' : '📷 Photo') }}
           </p>
           <!-- Quick reactions; the one you chose is circled, tap it again to take it off -->
           <div v-if="!menuFor.unsent" class="flex justify-around border-b border-slate-100 px-3 py-2.5" role="group" aria-label="React">
@@ -1084,9 +1198,9 @@ watch(() => messages.value.length, async () => {
             <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
             <span class="font-medium text-slate-800">Copy</span>
           </button>
-          <button v-if="menuFor.image && !menuFor.unsent" type="button" class="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50" @click="saveChosen">
+          <button v-if="(menuFor.image || menuFor.video) && !menuFor.unsent" type="button" class="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-slate-50" @click="saveChosen">
             <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
-            <span class="font-medium text-slate-800">Save picture</span>
+            <span class="font-medium text-slate-800">{{ menuFor.video ? 'Save video' : 'Save picture' }}</span>
           </button>
           <button v-if="menuFor.sender === me && !menuFor.unsent" type="button" class="flex w-full items-start gap-3 px-5 py-3.5 text-left hover:bg-red-50" @click="deleteChosen(true)">
             <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-red-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>

@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const person = db.prepare('SELECT id, photo FROM users WHERE id = ?').get(id) as { id: number, photo: string | null } | undefined
   if (!id || !person) throw createError({ statusCode: 404, statusMessage: 'This person no longer exists' })
 
-  const files = db.prepare('SELECT image, audio FROM messages WHERE user_id = ?').all(id) as { image: string | null, audio: string | null }[]
+  const files = db.prepare('SELECT image, audio, video, video_poster FROM messages WHERE user_id = ?').all(id) as { image: string | null, audio: string | null, video: string | null, video_poster: string | null }[]
 
   db.exec('BEGIN')
   try {
@@ -29,8 +29,8 @@ export default defineEventHandler(async (event) => {
   }
 
   await removePhotoFile(person.photo)
-  for (const { image, audio } of files) {
-    for (const file of [image, audio]) if (file) await rm(join(uploadsDir, file), { force: true })
+  for (const { image, audio, video, video_poster } of files) {
+    for (const file of [image, audio, video, video_poster]) if (file) await rm(join(uploadsDir, file), { force: true })
   }
   return { ok: true }
 })

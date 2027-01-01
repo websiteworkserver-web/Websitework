@@ -1,4 +1,27 @@
 import type { ChatMessage, ReplyPreview } from '#shared/types/chat'
+import type { VideoInfo } from '~/utils/videoInfo'
+
+// $fetch can't say how much has gone up, so videos use the older XMLHttpRequest, which can.
+function uploadVideo(file: File, onProgress: (percent: number) => void) {
+  return new Promise<{ video: string }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', '/api/uploads/video')
+    xhr.setRequestHeader('Content-Type', videoType(file))
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.min(99, Math.round(e.loaded / e.total * 100))) }
+    xhr.onload = () => {
+      let data: { video?: string, statusMessage?: string, message?: string } = {}
+      try { data = JSON.parse(xhr.responseText) } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && data.video) {
+        onProgress(100)
+        resolve({ video: data.video })
+      } else {
+        reject({ status: xhr.status, data: { statusMessage: xhr.status === 413 ? `This video is too long to send. Videos can be up to ${MAX_VIDEO_MB} MB, about 1 minute. Try a shorter clip.` : data.statusMessage || data.message } })
+      }
+    }
+    xhr.onerror = () => reject({ data: { statusMessage: 'The video stopped sending. Check your internet and try again.' } })
+    xhr.send(file)
+  })
+}
 
 // Loads a conversation, checks for new messages every 2 seconds, and sends new ones.
 // `url` is the API address for this conversation (GET to read, POST to send).
@@ -133,6 +156,39 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
     if (stillOpen(u)) add([sent])
   }
 
+  // A video goes up by itself first (so the ring can show how far along it is), then the message names it.
+  // Its bubble shows at once, with the still and the ring, while it goes up.
+  async function sendVideo(text: string, file: File, info: VideoInfo & { preview: string }, replyTo?: ReplyPreview) {
+    lastTypingSent = 0
+    const u = toValue(url)
+    if (!u) return
+    const mine = session.user.value?.role === 'admin' ? 'admin' : 'user'
+    const key = nextKey--
+    const temp: ChatMessage = {
+      id: key, key, sender: mine, text, image: null, createdAt: Date.now(), pending: true, progress: 0,
+      video: '', videoPoster: info.poster ? info.preview : null, videoMs: info.ms, videoRatio: info.ratio,
+      ...(replyTo && { replyTo })
+    }
+    pending.value = [...pending.value, temp]
+    const setProgress = (progress: number) => {
+      pending.value = pending.value.map(m => m.key === key ? { ...m, progress } : m)
+    }
+    try {
+      const { video } = await uploadVideo(file, setProgress)
+      const form = new FormData()
+      form.append('text', text)
+      form.append('video', video)
+      form.append('videoMs', String(info.ms))
+      form.append('videoRatio', String(info.ratio))
+      if (info.poster) form.append('poster', info.poster, 'poster.jpg')
+      if (replyTo) form.append('replyTo', String(replyTo.id))
+      const sent = await $fetch<ChatMessage>(u, { method: 'POST', body: form })
+      if (stillOpen(u)) add([{ ...sent, key }])
+    } finally {
+      pending.value = pending.value.filter(m => m.key !== key)
+    }
+  }
+
   // Admin only: a kept message is never erased.
   async function toggleKeep(message: ChatMessage) {
     const { kept } = await $fetch<{ kept: boolean }>(`/api/admin/messages/${message.id}/keep`, {
@@ -147,7 +203,7 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
   async function remove(message: ChatMessage, forEveryone: boolean) {
     const before = messages.value
     messages.value = forEveryone
-      ? before.map(m => m.id === message.id ? { ...m, text: '', image: null, audio: null, unsent: true, kept: false } : m)
+      ? before.map(m => m.id === message.id ? { ...m, text: '', image: null, audio: null, video: null, videoPoster: null, unsent: true, kept: false } : m)
       : before.filter(m => m.id !== message.id)
     const base = session.user.value?.role === 'admin' ? '/api/admin/messages' : '/api/messages'
     try {
@@ -218,5 +274,5 @@ export function useChat(url: MaybeRefOrGetter<string | null>) {
 
   onBeforeUnmount(() => clearInterval(timer))
 
-  return { messages: shown, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, toggleKeep, remove, react, edit }
+  return { messages: shown, loading, seenUpTo, deliveredUpTo, otherTyping, typing, send, sendVoice, sendVideo, toggleKeep, remove, react, edit }
 }

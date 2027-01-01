@@ -7,12 +7,21 @@ const { photo: kylie } = useKyliePhoto()
 
 const { data: days } = await useFetch('/api/erase-days')
 const notice = computed(() => {
-  const { pictures = 0, messages = 0 } = days.value ?? {}
-  // A picture goes with its message, so it never outlives the message.
-  const pictureDays = pictures && messages ? Math.min(pictures, messages) : pictures || messages
-  if (!pictureDays) return ''
-  const rest = messages ? ` and messages after ${messages} days` : ''
-  return `Pictures and voice messages are normally erased after ${pictureDays} days${rest}. Save anything you need.`
+  const { pictures = 0, videos = 0, messages = 0 } = days.value ?? {}
+  // A picture or video goes with its message, so it never outlives the message.
+  const upTo = (n: number) => n && messages ? Math.min(n, messages) : n || messages
+  const pictureDays = upTo(pictures)
+  const videoDays = upTo(videos)
+  if (!pictureDays && !videoDays) return ''
+  const parts = [
+    pictureDays && `Pictures and voice messages are erased after ${pictureDays} days`,
+    videoDays && `videos ${pictureDays ? '' : 'are erased '}after ${videoDays} days`,
+    messages && `messages after ${messages} days`
+  ].filter(Boolean) as string[]
+  const first = parts[0]!.charAt(0).toUpperCase() + parts[0]!.slice(1)
+  const rest = parts.slice(1)
+  const sentence = rest.length ? `${first}${rest.length > 1 ? `, ${rest.slice(0, -1).join(', ')},` : ','} and ${rest.at(-1)}` : first
+  return `${sentence}. Save anything you need.`
 })
 
 // "News from Kylie": a note the team writes. Hiding it keeps it hidden until they write a new one.

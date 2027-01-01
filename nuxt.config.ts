@@ -19,8 +19,10 @@ export default defineNuxtConfig({
     // Management login: same inbox, plus players' email and phone. Set NUXT_MANAGER_USERNAME / NUXT_MANAGER_PASSWORD.
     managerUsername: '',
     managerPassword: '',
-    // Old pictures are erased to save space; chat text is kept. 0 = never erase. Override with NUXT_PICTURE_DAYS / NUXT_MESSAGE_DAYS.
-    pictureDays: 10,
+    // Old pictures and voice messages are erased to save space; chat text is kept. 0 = never erase.
+    // Override with NUXT_PICTURE_DAYS / NUXT_VIDEO_DAYS / NUXT_MESSAGE_DAYS.
+    pictureDays: 7,
+    videoDays: 2, // videos are big, so they go sooner
     messageDays: 0,
     // Most pictures one visitor can send in 24 hours. 0 = no limit. Override with NUXT_DAILY_PICTURES.
     dailyPictures: 0,

@@ -8,6 +8,7 @@ export interface ReplyPreview {
   text: string
   image: string | null
   audio: boolean // it was a voice message
+  video?: boolean // it was a video (image is then its still)
   unsent: boolean // it was deleted for everyone since
 }
 
@@ -19,6 +20,10 @@ export interface ChatMessage {
   audio?: string | null // URL of the voice message, if this is one
   audioMs?: number // how long the voice message is
   wave?: number[] // loudness bars (0-9) to draw the voice message
+  video?: string | null // URL of the video, if this is one
+  videoPoster?: string | null // URL of a still from the video, shown before it plays
+  videoMs?: number // how long the video is
+  videoRatio?: number // width ÷ height
   createdAt: number // milliseconds since 1970
   kept?: boolean // true if it is never erased (only the admin is told)
   unsent?: boolean // the sender deleted it for everyone: show "unsent a message" instead
@@ -27,6 +32,7 @@ export interface ChatMessage {
   reactions?: { user?: string, admin?: string } // each side can leave one emoji
   forwarded?: boolean // copied here from another chat
   edited?: boolean // the sender changed the words after sending
+  progress?: number // only in the browser: how much of a video has gone up so far, 0-100
   pending?: boolean // only in the browser: shown at once while it is still on its way to the server
   key?: number // only in the browser: keeps the bubble the same on screen when the sent copy replaces the pending one
 }

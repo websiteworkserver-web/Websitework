@@ -31,6 +31,10 @@ interface MessageRow {
   audio: string | null
   audio_ms: number | null
   audio_wave: string | null
+  video: string | null
+  video_poster: string | null
+  video_ms: number | null
+  video_ratio: number | null
   keep: number
   unsent: number
   hidden: number // deleted by the person reading, for themselves only
@@ -42,22 +46,23 @@ interface MessageRow {
   created_at: number
 }
 
-const COLUMNS = 'id, sender, body, image, audio, audio_ms, audio_wave, keep, unsent, reply_to, react_user, react_admin, forwarded, edited_at, created_at'
+const COLUMNS = 'id, sender, body, image, audio, audio_ms, audio_wave, video, video_poster, video_ms, video_ratio, keep, unsent, reply_to, react_user, react_admin, forwarded, edited_at, created_at'
 
 // Looks up the messages that these rows reply to, in one go.
 function replyPreviews(rows: MessageRow[]) {
   const ids = [...new Set(rows.flatMap(r => r.reply_to ? [r.reply_to] : []))]
   const map = new Map<number, ReplyPreview>()
   if (!ids.length) return map
-  const found = useDb().prepare(`SELECT id, sender, body, image, audio, unsent FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
-    .all(...ids) as unknown as { id: number, sender: 'user' | 'admin', body: string, image: string | null, audio: string | null, unsent: number }[]
+  const found = useDb().prepare(`SELECT id, sender, body, image, audio, video, video_poster, unsent FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
+    .all(...ids) as unknown as { id: number, sender: 'user' | 'admin', body: string, image: string | null, audio: string | null, video: string | null, video_poster: string | null, unsent: number }[]
   for (const r of found) {
     map.set(r.id, {
       id: r.id,
       sender: r.sender,
       text: r.body.slice(0, 200),
-      image: r.image ? `/api/uploads/${r.image}` : null,
+      image: r.image ? `/api/uploads/${r.image}` : r.video_poster ? `/api/uploads/${r.video_poster}` : null,
       audio: !!r.audio,
+      ...(r.video && { video: true }),
       unsent: r.unsent === 1
     })
   }
@@ -84,6 +89,12 @@ function toChatMessage(row: MessageRow, forAdmin: boolean, replies: Map<number, 
       audio: `/api/uploads/${row.audio}`,
       audioMs: row.audio_ms ?? 0,
       wave: [...(row.audio_wave ?? '')].map(Number)
+    }),
+    ...(row.video && {
+      video: `/api/uploads/${row.video}`,
+      videoPoster: row.video_poster ? `/api/uploads/${row.video_poster}` : null,
+      videoMs: row.video_ms ?? 0,
+      videoRatio: row.video_ratio ?? 0
     }),
     createdAt: row.created_at,
     ...(row.unsent === 1 && { unsent: true }),
@@ -133,11 +144,11 @@ export function editMessage(id: number, by: 'user' | 'admin', userId: number | n
   const words = String(text ?? '').trim().slice(0, 4000)
   if (!words) throw createError({ statusCode: 400, statusMessage: 'Type something, or delete the message instead' })
   const db = useDb()
-  const row = db.prepare('SELECT user_id, sender, body, image, audio, unsent, created_at FROM messages WHERE id = ?').get(id) as
-    { user_id: number, sender: string, body: string, image: string | null, audio: string | null, unsent: number, created_at: number } | undefined
+  const row = db.prepare('SELECT user_id, sender, body, image, audio, video, unsent, created_at FROM messages WHERE id = ?').get(id) as
+    { user_id: number, sender: string, body: string, image: string | null, audio: string | null, video: string | null, unsent: number, created_at: number } | undefined
   if (!row || row.unsent || (userId !== null && row.user_id !== userId)) throw createError({ statusCode: 404, statusMessage: 'This message is gone' })
   if (row.sender !== by) throw createError({ statusCode: 403, statusMessage: 'You can only edit your own messages' })
-  if (row.audio || (row.image && !row.body)) throw createError({ statusCode: 400, statusMessage: 'Only text can be edited' })
+  if (row.audio || ((row.image || row.video) && !row.body)) throw createError({ statusCode: 400, statusMessage: 'Only text can be edited' })
   if (Date.now() - row.created_at > EDIT_MINUTES * 60_000) {
     throw createError({ statusCode: 400, statusMessage: `Messages can only be edited for ${EDIT_MINUTES} minutes after sending` })
   }
@@ -152,8 +163,8 @@ export function editMessage(id: number, by: 'user' | 'admin', userId: number | n
 // picture for good and leaves a small "unsent a message" note in its place for both sides.
 export async function deleteMessage(id: number, by: 'user' | 'admin', userId: number | null, forEveryone: boolean) {
   const db = useDb()
-  const row = db.prepare('SELECT user_id, sender, image, audio, unsent FROM messages WHERE id = ?').get(id) as
-    { user_id: number, sender: string, image: string | null, audio: string | null, unsent: number } | undefined
+  const row = db.prepare('SELECT user_id, sender, image, audio, video, video_poster, unsent FROM messages WHERE id = ?').get(id) as
+    { user_id: number, sender: string, image: string | null, audio: string | null, video: string | null, video_poster: string | null, unsent: number } | undefined
   // A visitor can only touch messages in their own chat.
   if (!row || (userId !== null && row.user_id !== userId)) throw createError({ statusCode: 404, statusMessage: 'This message is already gone' })
 
@@ -163,8 +174,8 @@ export async function deleteMessage(id: number, by: 'user' | 'admin', userId: nu
   }
   if (row.sender !== by) throw createError({ statusCode: 403, statusMessage: 'You can only delete your own messages for everyone' })
   if (row.unsent) return
-  db.prepare(`UPDATE messages SET unsent = 1, body = '', image = NULL, audio = NULL, audio_ms = NULL, audio_wave = NULL, keep = 0, react_user = NULL, react_admin = NULL, changed_at = ? WHERE id = ?`).run(Date.now(), id)
-  for (const file of [row.image, row.audio]) {
+  db.prepare(`UPDATE messages SET unsent = 1, body = '', image = NULL, audio = NULL, audio_ms = NULL, audio_wave = NULL, video = NULL, video_poster = NULL, video_ms = NULL, video_ratio = NULL, keep = 0, react_user = NULL, react_admin = NULL, changed_at = ? WHERE id = ?`).run(Date.now(), id)
+  for (const file of [row.image, row.audio, row.video, row.video_poster]) {
     if (file) await rm(join(uploadsDir, file), { force: true })
   }
 }
@@ -203,7 +214,7 @@ export function seenUpTo(event: H3Event, userId: number, from: 'user' | 'admin')
   setResponseHeader(event, 'x-delivered-up-to', String(row.delivered))
 }
 
-// Pictures and voice messages stop before the disk is full, so the chat itself (text) always keeps working.
+// Pictures, videos and voice messages stop before the disk is full, so the chat itself (text) always keeps working.
 // Keeps at least 50 MB, or 5% of the disk, free.
 export async function checkDiskSpace(bytes: number) {
   let free: number, keep: number
@@ -215,11 +226,11 @@ export async function checkDiskSpace(bytes: number) {
     return // can't tell on this computer: carry on
   }
   if (free - bytes < keep) {
-    throw createError({ statusCode: 507, statusMessage: 'The server is out of room for pictures and voice messages right now. Text messages still work.' })
+    throw createError({ statusCode: 507, statusMessage: 'The server is out of room for pictures and videos right now. Text messages still work.' })
   }
 }
 
-// Reads the form a page sends (text and/or one picture, or one voice message), saves it, and returns the new message.
+// Reads the form a page sends (text and/or one picture or video, or one voice message), saves it, and returns the new message.
 export async function saveMessageFromForm(event: H3Event, userId: number, sender: 'user' | 'admin') {
   const parts = (await readMultipartFormData(event)) ?? []
   const text = (parts.find(p => p.name === 'text')?.data.toString('utf8') ?? '').trim().slice(0, 4000)
@@ -253,6 +264,26 @@ export async function saveMessageFromForm(event: H3Event, userId: number, sender
     await writeFile(join(uploadsDir, audioName), voice.data)
   }
 
+  // A video was already uploaded by itself (see server/utils/videos.ts); the form names it and brings its still.
+  const videoPart = parts.find(p => p.name === 'video')?.data.toString('utf8') ?? ''
+  let videoName: string | null = null
+  let posterName: string | null = null
+  let videoMs: number | null = null
+  let videoRatio: number | null = null
+  if (videoPart) {
+    if (!/^[0-9a-f-]{36}\.(mp4|mov|webm)$/.test(videoPart)) throw createError({ statusCode: 400, statusMessage: 'The video didn’t finish sending. Try again.' })
+    videoName = claimVideo(videoPart, userId, sender)
+    const ms = Number(parts.find(p => p.name === 'videoMs')?.data.toString('utf8'))
+    videoMs = Number.isFinite(ms) && ms > 0 ? Math.round(ms) : null
+    const ratio = Number(parts.find(p => p.name === 'videoRatio')?.data.toString('utf8'))
+    videoRatio = Number.isFinite(ratio) && ratio > 0 ? Math.min(Math.max(ratio, 0.3), 3) : null
+    const poster = parts.find(p => p.name === 'poster' && p.data.length > 0)
+    if (poster && poster.type === 'image/jpeg' && poster.data.length <= MAX_IMAGE_BYTES) {
+      posterName = `${randomUUID()}.jpg`
+      await writeFile(join(uploadsDir, posterName), poster.data)
+    }
+  }
+
   // Only the admin can forward: a copy of a message from any chat, with its own copy of the file,
   // so deleting the first one never breaks the copy.
   const forwardId = Number(parts.find(p => p.name === 'forward')?.data.toString('utf8')) || 0
@@ -260,8 +291,8 @@ export async function saveMessageFromForm(event: H3Event, userId: number, sender
   let forwarded = 0
   if (forwardId) {
     if (sender !== 'admin') throw createError({ statusCode: 403, statusMessage: 'Only the admin can forward' })
-    const from = useDb().prepare('SELECT body, image, audio, audio_ms, audio_wave, unsent FROM messages WHERE id = ?').get(forwardId) as
-      { body: string, image: string | null, audio: string | null, audio_ms: number | null, audio_wave: string | null, unsent: number } | undefined
+    const from = useDb().prepare('SELECT body, image, audio, audio_ms, audio_wave, video, video_poster, video_ms, video_ratio, unsent FROM messages WHERE id = ?').get(forwardId) as
+      { body: string, image: string | null, audio: string | null, audio_ms: number | null, audio_wave: string | null, video: string | null, video_poster: string | null, video_ms: number | null, video_ratio: number | null, unsent: number } | undefined
     if (!from || from.unsent) throw createError({ statusCode: 404, statusMessage: 'This message is gone' })
     body = from.body
     if (from.image) {
@@ -274,10 +305,21 @@ export async function saveMessageFromForm(event: H3Event, userId: number, sender
       audioMs = from.audio_ms
       wave = from.audio_wave
     }
+    if (from.video) {
+      await checkDiskSpace(0)
+      videoName = `${randomUUID()}.${from.video.split('.').pop()}`
+      await copyFile(join(uploadsDir, from.video), join(uploadsDir, videoName))
+      if (from.video_poster) {
+        posterName = `${randomUUID()}.jpg`
+        await copyFile(join(uploadsDir, from.video_poster), join(uploadsDir, posterName))
+      }
+      videoMs = from.video_ms
+      videoRatio = from.video_ratio
+    }
     forwarded = 1
   }
 
-  if (!body && !imageName && !audioName) throw createError({ statusCode: 400, statusMessage: 'Message is empty' })
+  if (!body && !imageName && !audioName && !videoName) throw createError({ statusCode: 400, statusMessage: 'Message is empty' })
 
   // A reply must answer a message in the same chat.
   let replyTo: number | null = Number(parts.find(p => p.name === 'replyTo')?.data.toString('utf8')) || null
@@ -285,7 +327,8 @@ export async function saveMessageFromForm(event: H3Event, userId: number, sender
   if (forwardId) replyTo = null
 
   const row = useDb()
-    .prepare(`INSERT INTO messages (user_id, sender, body, image, audio, audio_ms, audio_wave, reply_to, forwarded, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}, 0 AS hidden`)
-    .get(userId, sender, body, imageName, audioName, audioMs, wave, replyTo, forwarded, Date.now()) as unknown as MessageRow
+    .prepare(`INSERT INTO messages (user_id, sender, body, image, audio, audio_ms, audio_wave, video, video_poster, video_ms, video_ratio, reply_to, forwarded, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}, 0 AS hidden`)
+    .get(userId, sender, body, imageName, audioName, audioMs, wave, videoName, posterName, videoMs, videoRatio, replyTo, forwarded, Date.now()) as unknown as MessageRow
   return toChatMessages([row], sender === 'admin')[0]!
 }

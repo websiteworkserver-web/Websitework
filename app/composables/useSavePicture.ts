@@ -1,11 +1,11 @@
-// Saves a chat picture to the phone or computer.
+// Saves a chat picture or video to the phone or computer.
 // Phones get their own share sheet, which has "Save image" (iPhone) or "Save to Photos"/"Download".
 // That also works in the installed app, where a plain download link can't open a save box.
 // Computers download the file straight away.
 export function useSavePicture() {
   async function savePicture(url: string): Promise<'saved' | 'shared' | 'cancelled'> {
     const blob = await (await fetch(url)).blob()
-    const ext = (blob.type.split('/')[1] ?? 'jpg').replace('jpeg', 'jpg')
+    const ext = (blob.type.split('/')[1] ?? 'jpg').replace('jpeg', 'jpg').replace('quicktime', 'mov')
     const name = `kylie-chat-${Date.now()}.${ext}`
     const file = new File([blob], name, { type: blob.type })
 

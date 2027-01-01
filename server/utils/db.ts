@@ -89,6 +89,10 @@ export function useDb() {
   addColumn(db, 'messages', 'audio', 'TEXT') // voice message file name in .data/uploads
   addColumn(db, 'messages', 'audio_ms', 'INTEGER') // how long the voice message is
   addColumn(db, 'messages', 'audio_wave', 'TEXT') // loudness bars for drawing it, one digit 0-9 each
+  addColumn(db, 'messages', 'video', 'TEXT') // video file name in .data/uploads
+  addColumn(db, 'messages', 'video_poster', 'TEXT') // a still of its first moment (JPG), shown before it plays
+  addColumn(db, 'messages', 'video_ms', 'INTEGER') // how long the video is
+  addColumn(db, 'messages', 'video_ratio', 'REAL') // width ÷ height, so the bubble has the right shape before it loads
   addColumn(db, 'messages', 'unsent', 'INTEGER NOT NULL DEFAULT 0') // 1 once the sender deleted it for everyone
   addColumn(db, 'messages', 'hidden_user', 'INTEGER NOT NULL DEFAULT 0') // 1 once the visitor deleted it for themselves
   addColumn(db, 'messages', 'hidden_admin', 'INTEGER NOT NULL DEFAULT 0') // 1 once the admin deleted it for themselves
